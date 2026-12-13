@@ -17,3 +17,9 @@ class PostResponseSchema(BaseModel):
     created_at:datetime
     updated_at:datetime
     model_config=ConfigDict(from_attributes=True)
+class PostSummaryResponse(BaseModel):
+    post_id:int
+    tldt:str
+    ai_tags:list[str]
+    cached:bool
+    
