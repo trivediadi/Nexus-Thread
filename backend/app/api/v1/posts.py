@@ -1,4 +1,5 @@
 from fastapi import APIRouter,Depends,status,HTTPException
+from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select,or_
 from sqlalchemy.orm import selectinload
@@ -7,21 +8,22 @@ from typing import Literal
 from app.api import deps
 from app.models.user import UserModel
 from app.models.post import PostModel
-from app.schemas.post import PostCreateSchema,PostResponseSchema
+from app.schemas.post import PostCreateSchema,PostResponseSchema,PostSummaryResponse
 from app.models.vote import PostVoteModel
 from app.schemas.vote import VoteCreateSchema
 from app.core.database import get_db
+from app.services.ai_service import generate_post_summary
 
 post_routes=APIRouter(prefix="/posts",tags=["Posts"])
 
 @post_routes.post("/create",response_model=PostResponseSchema,status_code=status.HTTP_201_CREATED)
-async def create(body:PostCreateSchema,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
+async def create(body:PostCreateSchema,background_tasks:BackgroundTasks,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
     new_post=PostModel(title=body.title,content=body.content,user_id=user.id)
     db.add(new_post)
     await db.commit()
     await db.refresh(new_post)
 
-    new_post.author=user
+
     return new_post
 
 @post_routes.get("/{username}/submitted",response_model=list[PostResponseSchema],status_code=status.HTTP_200_OK)
@@ -119,3 +121,40 @@ async def vote_post(post_id:int,body:VoteCreateSchema,db:AsyncSession=Depends(ge
         "message":message,"new_score":post.score
     }
 
+@post_routes.post("/{post_id}/summarize",status_code=status.HTTP_200_OK)
+async def summarize_post(post_id:int,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate),response_model=PostSummaryResponse):
+    query=select(PostModel).where(PostModel.id==post_id)
+    post=(await db.execute(query)).scalar_one_or_none()
+    if not post:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post not found"
+        )
+    if post.tldr:
+        return {
+            "post_id":post.id,
+            "tldr":post.tldr,
+            "ai_tags":post.ai_tags.split(", ") if post.ai_tags else [],
+            "cached":True
+        }
+    if len(post.content.strip())<100:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Post is too short to summarize"
+        )
+    
+    try:
+        ai_result=await generate_post_summary(title=post.title,content=post.content)
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail=f"AI summarization failed:{str(e)}")
+    post.tldr=ai_result.tldr
+    post.ai_tags=", ".join(ai_result.ai_tags)
+    await db.commit()
+    await db.refresh(post)
+
+    return{
+        "post_id":post.id,
+        "tldr":post.tldr,
+        "ai_tags":ai_result.ai_tags,
+        "cached":False
+    }
