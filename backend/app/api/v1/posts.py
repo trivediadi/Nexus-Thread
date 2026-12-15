@@ -11,8 +11,8 @@ from app.models.post import PostModel
 from app.schemas.post import PostCreateSchema,PostResponseSchema,PostSummaryResponse
 from app.models.vote import PostVoteModel
 from app.schemas.vote import VoteCreateSchema
-from app.core.database import get_db
-from app.services.ai_service import generate_post_summary
+from app.core.database import get_db,LocalSession
+from app.services.ai_service import generate_post_summary,index_post_embedding
 
 post_routes=APIRouter(prefix="/posts",tags=["Posts"])
 
@@ -23,6 +23,13 @@ async def create(body:PostCreateSchema,background_tasks:BackgroundTasks,db:Async
     await db.commit()
     await db.refresh(new_post)
 
+    background_tasks.add_task(
+        index_post_embedding,
+        post_id=new_post.id,
+        title=new_post.title,
+        content=new_post.content,
+        session_factory=LocalSession
+    )
 
     return new_post
 
