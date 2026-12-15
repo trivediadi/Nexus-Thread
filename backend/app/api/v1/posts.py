@@ -128,7 +128,7 @@ async def vote_post(post_id:int,body:VoteCreateSchema,db:AsyncSession=Depends(ge
         "message":message,"new_score":post.score
     }
 
-@post_routes.post("/{post_id}/summarize",status_code=status.HTTP_200_OK)
+@post_routes.post("/{post_id}/summarize",response_model=PostSummaryResponse,status_code=status.HTTP_200_OK)
 async def summarize_post(post_id:int,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate),response_model=PostSummaryResponse):
     query=select(PostModel).where(PostModel.id==post_id)
     post=(await db.execute(query)).scalar_one_or_none()
