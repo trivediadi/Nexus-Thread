@@ -22,4 +22,9 @@ class PostSummaryResponse(BaseModel):
     tldt:str
     ai_tags:list[str]
     cached:bool
-    
+class AISearchResponse(BaseModel):
+    query:str
+    source_type:str
+    answer:str
+    recommended_posts:list[PostResponseSchema]=[]
+    web_sources:list[str]=[]
