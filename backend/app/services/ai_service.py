@@ -35,8 +35,8 @@ def _l2_normalize(values: list[float])->list[float]:
 async def generate_embedding(text:str,task_type:str="RETRIEVAL_DOCUMENT")->list[float]:
     result=await client.aio.models.embed_content(
         model="gemini-embedding-2",
-        content=text,
-        config=types.EmbedContentCofig(
+        contents=text,
+        config=types.EmbedContentConfig(
             task_type=task_type,
             output_dimensionality=768
         )
@@ -73,7 +73,7 @@ async def search_with_google_grounding(query:str)->tuple[str,list[str]]:
         f"Query: {query}")
     response=await client.aio.models.generate_content(
         model="gemini-3.5-flash-lite",
-        content=prompt,
+        contents=prompt,
         config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())],temperature=0.2)
     )
     urls:list[str]=[]
