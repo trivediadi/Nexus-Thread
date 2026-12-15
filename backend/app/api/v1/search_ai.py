@@ -1,5 +1,6 @@
 from fastapi import APIRouter,Depends,HTTPException,Query,status
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -20,7 +21,7 @@ async def ai_search(query:str=Query(...,min_length=2,max_length=200,description=
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Search query must be at least 2 characters")
     query_vector=await generate_embedding(clean_query,task_type="RETRIEVAL_DOCUMENT")
     distance_col=PostModel.embedding.cosine_distance(query_vector).label("distance")
-    stmt=(select(PostModel,distance_col).where(PostModel.embedding.is_not(None)).order_by(distance_col).limit(4))
+    stmt=(select(PostModel,distance_col).options(selectinload(PostModel.author)).where(PostModel.embedding.is_not(None)).order_by(distance_col).limit(4))
     rows=(await db.execute(stmt)).all()
     relevant_posts = [
         post for post, distance in rows
