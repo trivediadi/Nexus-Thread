@@ -32,7 +32,7 @@ async def create(post_id:int,body:CommentCreateSchema,db:AsyncSession=Depends(ge
     query=(select(CommentModel).options(selectinload(CommentModel.author),selectinload(CommentModel.replies)).where(CommentModel.id==new_comment.id))
     fresh_res=await db.execute(query)
     res=fresh_res.scalar_one()
-    return new_comment
+    return res
 
 @comment_routes.get("",response_model=list[CommentResponseSchema],status_code=status.HTTP_200_OK)
 async def get_comments(post_id:int,db:AsyncSession=Depends(get_db)):
