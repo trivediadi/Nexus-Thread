@@ -8,7 +8,7 @@ from app.models.user import UserModel
 from app.core.database import get_db
 from app.core.security import decode_access_token
 
-oauth2_schema=OAuth2PasswordBearer(tokenUrl="/login")
+oauth2_schema=OAuth2PasswordBearer(tokenUrl="/user/login")
 
 async def is_authenticate(token:str=Depends(oauth2_schema),db:AsyncSession=Depends(get_db))->UserModel:
    credential_exception=HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="Could not validate credendials",headers={"WWW-Authenticate":"Bearer"})
