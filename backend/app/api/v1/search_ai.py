@@ -19,7 +19,7 @@ async def ai_search(query:str=Query(...,min_length=2,max_length=200,description=
     clean_query=query.strip()
     if len(clean_query)<2:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Search query must be at least 2 characters")
-    query_vector=await generate_embedding(clean_query,task_type="RETRIEVAL_DOCUMENT")
+    query_vector=await generate_embedding(clean_query,task_type="RETRIEVAL_QUERY")
     distance_col=PostModel.embedding.cosine_distance(query_vector).label("distance")
     stmt=(select(PostModel,distance_col).options(selectinload(PostModel.author)).where(PostModel.embedding.is_not(None)).order_by(distance_col).limit(4))
     rows=(await db.execute(stmt)).all()
@@ -38,7 +38,7 @@ async def ai_search(query:str=Query(...,min_length=2,max_length=200,description=
     web_answer,web_sources=await search_with_google_grounding(clean_query)
     return AISearchResponse(
         query=clean_query,
-        source_type="google-search",
+        source_type="google_search",
         answer=web_answer,
         web_sources=web_sources
     )
