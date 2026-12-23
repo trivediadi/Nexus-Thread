@@ -1,0 +1,43 @@
+import apiClient from './client';
+
+/**
+ * Register a new user account.
+ * POST /user/register
+ * Body (UserSchema): { name?: string | null, username: string, email: string, password: string }
+ * Returns (UserResponseSchema): { id, name, username, email, is_active, is_superuser, created_at, updated_at }
+ */
+export async function registerUser({ name, username, email, password }) {
+  const payload = {
+    name: name?.trim() || null,
+    username: username.trim(),
+    email: email.trim(),
+    password,
+  };
+  const { data } = await apiClient.post('/user/register', payload);
+  return data;
+}
+
+/**
+ * Authenticate a user and retrieve a JWT bearer token.
+ * POST /user/login
+ * Body (LoginSchema): { username: string, password: string }
+ * Returns (TokenSchema): { access_token: string, token_type: "bearer" }
+ */
+export async function loginUser({ username, password }) {
+  const payload = {
+    username: username.trim(),
+    password,
+  };
+  const { data } = await apiClient.post('/user/login', payload);
+  return data;
+}
+
+/**
+ * Fetch the currently authenticated user using the bearer token attached by client.js.
+ * GET /user/is_auth
+ * Returns (UserResponseSchema): { id, name, username, email, is_active, is_superuser, created_at, updated_at }
+ */
+export async function fetchCurrentUser() {
+  const { data } = await apiClient.get('/user/is_auth');
+  return data;
+}
