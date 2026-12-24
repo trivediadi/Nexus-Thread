@@ -172,8 +172,8 @@ function CreatePostModal({ isOpen, onClose, onPostCreated }) {
               >
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
                 {isSummaryEligible
-                  ? 'TL;DR eligible'
-                  : `${trimmedContent.length}/100 chars for AI TL;DR`}
+                  ? 'Summary eligible'
+                  : `${trimmedContent.length}/100 chars for AI Summary`}
               </span>
             </div>
             <textarea
