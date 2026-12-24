@@ -150,16 +150,11 @@ function PostCard({ post, onScoreChange }) {
             </div>
           ) : summary ? (
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ai">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  Nexus AI TL;DR
+                  Nexus AI Summary
                 </span>
-                {summary.cached && (
-                  <span className="rounded-full border border-ai/30 bg-surface/70 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ai">
-                    Cached
-                  </span>
-                )}
               </div>
 
               <p className="text-sm leading-relaxed text-ink/95">{summary.text}</p>
@@ -244,7 +239,7 @@ function PostCard({ post, onScoreChange }) {
           ) : (
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span>TL;DR</span>
+          <span>Summary</span>
           {summary &&
             (isSummaryOpen ? (
               <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
