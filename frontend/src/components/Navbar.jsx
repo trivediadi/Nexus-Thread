@@ -35,7 +35,7 @@ function SearchBar({ initialQuery, onSubmitQuery }) {
         aria-hidden="true"
       />
       <input
-        type="search"
+        type="text"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Ask Nexus AI or search posts..."
