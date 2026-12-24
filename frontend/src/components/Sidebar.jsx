@@ -4,7 +4,6 @@ import {
   Home,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -21,97 +20,67 @@ function SidebarContent({ isCollapsed, onToggleCollapse, onNavigate }) {
 
   const isFeedRoute = location.pathname === '/';
   const currentSort = searchParams.get('sort_by') || 'new';
-  const isSearchActive = location.pathname === '/search';
 
   return (
     <div className="flex h-full flex-col">
-      {/* Navigation links */}
-      <nav aria-label="Main navigation" className="flex-1 space-y-6 p-3">
-        <div>
+      {/* Top row: Feeds label + subtle desktop collapse toggle */}
+      <nav aria-label="Main navigation" className="flex-1 p-3">
+        <div
+          className={`mb-2 flex items-center ${
+            isCollapsed ? 'justify-center' : 'justify-between pl-3 pr-1'
+          }`}
+        >
           {!isCollapsed && (
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
               Feeds
             </p>
           )}
-          <ul className="space-y-1">
-            {FEED_LINKS.map(({ key, label, to, icon: Icon }) => {
-              const isActive = isFeedRoute && currentSort === key;
-              return (
-                <li key={key}>
-                  <Link
-                    to={to}
-                    onClick={onNavigate}
-                    title={isCollapsed ? label : undefined}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                      isCollapsed ? 'justify-center px-0' : ''
-                    } ${
-                      isActive
-                        ? 'border border-border bg-elevated text-highlight'
-                        : 'border border-transparent text-ink/85 hover:bg-elevated/70 hover:text-ink'
-                    }`}
-                  >
-                    <Icon
-                      className={`h-4.5 w-4.5 shrink-0 ${isActive ? 'text-highlight' : 'text-muted'}`}
-                      aria-hidden="true"
-                    />
-                    {!isCollapsed && <span className="truncate">{label}</span>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
 
-        <div className="border-t border-border pt-5">
-          {!isCollapsed && (
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Explore
-            </p>
-          )}
-          <Link
-            to="/search"
-            onClick={onNavigate}
-            title={isCollapsed ? 'AI Search' : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-              isCollapsed ? 'justify-center px-0' : ''
-            } ${
-              isSearchActive
-                ? 'border border-ai/40 bg-ai/15 text-ai'
-                : 'border border-transparent text-ink/85 hover:bg-elevated/70 hover:text-ai'
-            }`}
-          >
-            <Sparkles
-              className={`h-4.5 w-4.5 shrink-0 ${isSearchActive ? 'text-ai' : 'text-ai/85'}`}
-              aria-hidden="true"
-            />
-            {!isCollapsed && <span className="truncate">AI Search</span>}
-          </Link>
-        </div>
-      </nav>
-
-      {/* Desktop collapse button */}
-      {onToggleCollapse && (
-        <div className="hidden border-t border-border p-3 lg:block">
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-ink ${
-              isCollapsed ? 'justify-center px-0' : ''
-            }`}
-          >
-            {isCollapsed ? (
-              <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <>
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink lg:inline-flex"
+            >
+              {isCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
                 <PanelLeftClose className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Collapse</span>
-              </>
-            )}
-          </button>
+              )}
+            </button>
+          )}
         </div>
-      )}
+
+        <ul className="space-y-1">
+          {FEED_LINKS.map(({ key, label, to, icon: Icon }) => {
+            const isActive = isFeedRoute && currentSort === key;
+            return (
+              <li key={key}>
+                <Link
+                  to={to}
+                  onClick={onNavigate}
+                  title={isCollapsed ? label : undefined}
+                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                    isCollapsed ? 'justify-center px-0' : ''
+                  } ${
+                    isActive
+                      ? 'border border-border bg-elevated text-highlight'
+                      : 'border border-transparent text-ink/85 hover:bg-elevated/70 hover:text-ink'
+                  }`}
+                >
+                  <Icon
+                    className={`h-4.5 w-4.5 shrink-0 ${isActive ? 'text-highlight' : 'text-muted'}`}
+                    aria-hidden="true"
+                  />
+                  {!isCollapsed && <span className="truncate">{label}</span>}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
     </div>
   );
 }
