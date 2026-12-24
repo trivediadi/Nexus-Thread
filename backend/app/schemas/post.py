@@ -19,7 +19,7 @@ class PostResponseSchema(BaseModel):
     model_config=ConfigDict(from_attributes=True)
 class PostSummaryResponse(BaseModel):
     post_id:int
-    tldt:str
+    tldr:str
     ai_tags:list[str]
     cached:bool
 class AISearchResponse(BaseModel):
