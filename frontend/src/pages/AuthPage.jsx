@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  Check,
   Eye,
   EyeOff,
   Loader2,
@@ -11,6 +12,20 @@ import {
   Waypoints,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+
+const USERNAME_PATTERN = /^[a-z0-9_]+$/;
+
+const PASSWORD_RULES = [
+  { key: 'length', label: 'At least 8 characters', test: (pw) => pw.length >= 8 },
+  { key: 'upper', label: 'One uppercase letter (A-Z)', test: (pw) => /[A-Z]/.test(pw) },
+  { key: 'lower', label: 'One lowercase letter (a-z)', test: (pw) => /[a-z]/.test(pw) },
+  { key: 'number', label: 'One number (0-9)', test: (pw) => /\d/.test(pw) },
+  {
+    key: 'special',
+    label: 'One special character (!@#$...)',
+    test: (pw) => /[^A-Za-z0-9\s]/.test(pw),
+  },
+];
 
 function AuthPage() {
   const { isAuthenticated, isLoading, login, register, clearAuthError } = useAuth();
@@ -48,18 +63,28 @@ function AuthPage() {
     if (!username.trim()) {
       return 'Username is required.';
     }
-    if (username.trim().length < 3) {
-      return 'Username must be at least 3 characters.';
-    }
     if (mode === 'register') {
+      const cleanedUsername = username.trim().toLowerCase();
+      if (cleanedUsername.length < 3 || cleanedUsername.length > 50) {
+        return 'Username must be between 3 and 50 characters.';
+      }
+      if (!USERNAME_PATTERN.test(cleanedUsername)) {
+        return 'Username can only contain letters, numbers, and underscores.';
+      }
       if (!email.trim()) {
         return 'Email is required.';
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
         return 'Please enter a valid email address.';
       }
-      if (password.length < 6) {
-        return 'Password must be at least 6 characters.';
+      if (new TextEncoder().encode(password).length > 72) {
+        return 'Password must be 72 bytes or fewer.';
+      }
+      const missingRules = PASSWORD_RULES.filter((rule) => !rule.test(password)).map((rule) =>
+        rule.label.toLowerCase()
+      );
+      if (missingRules.length > 0) {
+        return `Password must contain ${missingRules.join(', ')}.`;
       }
       if (password !== confirmPassword) {
         return 'Passwords do not match.';
@@ -86,7 +111,12 @@ function AuthPage() {
       if (mode === 'login') {
         await login({ username, password });
       } else {
-        await register({ name, username, email, password });
+        await register({
+          name,
+          username: username.trim().toLowerCase(),
+          email,
+          password,
+        });
       }
       navigate(redirectTo, { replace: true });
     } catch (error) {
@@ -239,7 +269,9 @@ function AuthPage() {
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder={mode === 'login' ? 'Enter your password' : 'At least 6 characters'}
+                placeholder={
+                  mode === 'login' ? 'Enter your password' : '8+ chars, upper, lower, number, symbol'
+                }
                 className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-10 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-highlight focus:outline-none focus:ring-2 focus:ring-highlight/20"
               />
               <button
@@ -251,6 +283,31 @@ function AuthPage() {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+            {mode === 'register' && (
+              <ul className="mt-2.5 space-y-1" aria-label="Password requirements">
+                {PASSWORD_RULES.map((rule) => {
+                  const passed = rule.test(password);
+                  return (
+                    <li
+                      key={rule.key}
+                      className={`flex items-center gap-2 text-xs transition-colors ${
+                        passed ? 'text-highlight' : 'text-muted'
+                      }`}
+                    >
+                      {passed ? (
+                        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <span
+                          className="mx-[3px] inline-block h-2 w-2 shrink-0 rounded-full border border-muted/60"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{rule.label}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
 
           {mode === 'register' && (
