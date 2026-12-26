@@ -134,7 +134,10 @@ export function AuthProvider({ children }) {
       }
 
       if (autoLogin) {
-        return await login({ username, password });
+        return await login({
+          username: createdUser?.username ?? username.trim().toLowerCase(),
+          password,
+        });
       }
       return createdUser;
     },
