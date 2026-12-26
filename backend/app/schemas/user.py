@@ -1,10 +1,42 @@
-from pydantic import BaseModel,EmailStr,ConfigDict
+from pydantic import BaseModel,EmailStr,ConfigDict,AfterValidator,Field
 from datetime import datetime
+import re
+from typing import Annotated
+from collections.abc import Callable
+
+PASSWORD_RULES: tuple[tuple[Callable[[str],bool],str],...]=(
+    (lambda v: len(v)>=8,"at least 8 characters"),
+    (lambda v: bool(re.search(r"[A-Z]",v)),"an uppercase letter"),
+    (lambda v: bool(re.search(r"[a-z]",v)),"a lowercase letter"),
+    (lambda v: bool(re.search(r"\d",v)),"a number"),
+    (lambda v: bool(re.search(r"[^A-Za-z0-9\s]",v)),"a special character"),
+)
+def validate_password_strength(value:str)->str:
+    if len(value.encode("utf-8"))>72:
+        raise ValueError("Password must be 72 bytes or fewer.")
+    missing =[label for check,label in PASSWORD_RULES if not check(value)]
+    if missing:
+        raise ValueError(f"Password must contain {', '.join(missing)}.")
+    return value
+
+StrongPassword=Annotated[str,AfterValidator(validate_password_strength)]
+USERNAME_PATTERN = re.compile(r"^[a-z0-9_]+$")
+
+def validate_username(value: str) -> str:
+    cleaned = value.strip().lower()
+    if not 3 <= len(cleaned) <= 50:
+        raise ValueError("Username must be between 3 and 50 characters.")
+    if not USERNAME_PATTERN.match(cleaned):
+        raise ValueError("Username can only contain letters, numbers, and underscores.")
+    return cleaned
+
+NormalizedUsername = Annotated[str, AfterValidator(validate_username)]
+
 class UserSchema(BaseModel):
     name:str | None=None
-    username:str
+    username: NormalizedUsername
     email:EmailStr
-    password:str
+    password:StrongPassword
 
 class UserResponseSchema(BaseModel):
     id:int
