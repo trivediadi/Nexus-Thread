@@ -56,8 +56,16 @@ export function getApiErrorMessage(error, fallback = 'Something went wrong. Plea
     const first = detail[0];
     if (typeof first === 'string') return first;
     if (first?.msg) {
+      const cleanedMsg = String(first.msg).replace(/^Value error,\s*/i, '');
       const field = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : null;
-      return field && field !== 'body' ? `${field}: ${first.msg}` : first.msg;
+      if (
+        field &&
+        field !== 'body' &&
+        !cleanedMsg.toLowerCase().startsWith(String(field).toLowerCase())
+      ) {
+        return `${field}: ${cleanedMsg}`;
+      }
+      return cleanedMsg;
     }
   }
 
