@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.security import OAuth2PasswordBearer
 from datetime import datetime,timezone
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.schemas.user import UserSchema,LoginSchema,UserResponseSchema,TokenSchema
@@ -17,10 +18,10 @@ user_routes=APIRouter(prefix="/user")
 async def register(body:UserSchema,db:AsyncSession=Depends(get_db)):
     is_user=await db.execute(select(UserModel).where(UserModel.username==body.username))
     if is_user.scalar_one_or_none():
-        raise HTTPException(status_code=400,detail="User already exist...")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Username is already taken.")
     is_email=await db.execute(select(UserModel).where(UserModel.email==body.email))
     if is_email.scalar_one_or_none():
-        raise HTTPException(status_code=400,detail="Mail already exist...")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Email is already registered.")
     hash_pwd=get_password_hash(body.password)
     new_user=UserModel(
         name=body.name,
@@ -29,7 +30,14 @@ async def register(body:UserSchema,db:AsyncSession=Depends(get_db)):
         email=body.email
     )
     db.add(new_user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username or email is already registered."
+        )
     await db.refresh(new_user)
 
     return new_user
