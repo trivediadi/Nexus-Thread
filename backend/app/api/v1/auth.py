@@ -29,10 +29,11 @@ user_routes=APIRouter(prefix="/user")
 
 @user_routes.post("/register",response_model=UserResponseSchema,status_code=status.HTTP_201_CREATED)
 async def register(body:UserSchema,db:AsyncSession=Depends(get_db)):
+    normalized_email=body.email.strip().lower()
     is_user=await db.execute(select(UserModel).where(UserModel.username==body.username))
     if is_user.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Username is already taken.")
-    is_email=await db.execute(select(UserModel).where(UserModel.email==body.email))
+    is_email=await db.execute(select(UserModel).where(func.lower(UserModel.email)==normalized_email))
     if is_email.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Email is already registered.")
     hash_pwd=get_password_hash(body.password)
@@ -40,7 +41,7 @@ async def register(body:UserSchema,db:AsyncSession=Depends(get_db)):
         name=body.name,
         username=body.username,
         hash_password=hash_pwd,
-        email=body.email
+        email=normalized_email
     )
     db.add(new_user)
     try:
@@ -86,7 +87,7 @@ async def forget_password(body:ForgotPasswordSchema,background_tasks:BackgroundT
         await db.execute(
             update(PasswordResetToken).where(PasswordResetToken.user_id==user.id,PasswordResetToken.used_at.is_(None)).values(used_at=now))
         raw_token=secrets.token_urlsafe(32)
-        expires_at=now+timedelta(minutes=settings.PASSWORD_RESET_TOKEN)
+        expires_at=now+timedelta(minutes=settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES)
         db.add(PasswordResetToken(user_id=user.id,token_hash=_hash_reset_token(raw_token),expires_at=expires_at))
         await db.commit()
         reset_url = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={raw_token}"
