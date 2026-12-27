@@ -56,3 +56,14 @@ class LoginSchema(BaseModel):
 class TokenSchema(BaseModel):
     access_token:str
     token_type:str="bearer"
+class ForgotPasswordSchema(BaseModel):
+    email:EmailStr
+class ResetPasswordSchema(BaseModel):
+    token:str=Field(min_length=1)
+    new_password:StrongPassword
+class ChangePasswordSchema(BaseModel):
+    current_password:str=Field(min_length=1)
+    new_password:StrongPassword
+class MessageResponseSchema(BaseModel):
+    message:str
+    
