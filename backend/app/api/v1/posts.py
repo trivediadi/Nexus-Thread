@@ -21,17 +21,20 @@ async def create(body:PostCreateSchema,background_tasks:BackgroundTasks,db:Async
     new_post=PostModel(title=body.title,content=body.content,user_id=user.id)
     db.add(new_post)
     await db.commit()
-    await db.refresh(new_post)
+    result=await db.execute(
+        select(PostModel).options(selectinload(PostModel.author)).where(PostModel.id==new_post.id)
+    )
+    created_post=result.scalar_one()
 
     background_tasks.add_task(
         index_post_embedding,
-        post_id=new_post.id,
-        title=new_post.title,
-        content=new_post.content,
+        post_id=created_post.id,
+        title=created_post.title,
+        content=created_post.content,
         session_factory=LocalSession
     )
 
-    return new_post
+    return created_post
 
 @post_routes.get("/{username}/submitted",response_model=list[PostResponseSchema],status_code=status.HTTP_200_OK)
 async def get_user_submitted_posts(username:str,db:AsyncSession=Depends(get_db)):
@@ -77,7 +80,7 @@ async def update_post(post_id:int,body:PostCreateSchema,db:AsyncSession=Depends(
     post.title=body.title
     post.content=body.content
     await db.commit()
-    await db.refresh(post)
+    await db.refresh(post,attribute_names=["title","content","updated_at"])
     return post
 
 @post_routes.delete("/{post_id}",status_code=status.HTTP_200_OK)
