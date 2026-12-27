@@ -1,13 +1,26 @@
 #routing and controller
-from fastapi import APIRouter,Depends,status,HTTPException
+import hashlib
+import secrets
+from fastapi import APIRouter,Depends,status,HTTPException,BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.security import OAuth2PasswordBearer
-from datetime import datetime,timezone
-from sqlalchemy import select
+from datetime import datetime,timezone,timedelta
+from sqlalchemy import select,update,func
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
-from app.schemas.user import UserSchema,LoginSchema,UserResponseSchema,TokenSchema
+from app.models.password_reset_token import PasswordResetToken
+from app.services.email_service import send_password_reset_email
+from app.schemas.user import(
+    UserSchema,
+    LoginSchema,
+    UserResponseSchema,
+    TokenSchema,
+    ChangePasswordSchema,
+    ForgotPasswordSchema,
+    ResetPasswordSchema,
+    MessageResponseSchema
+)
 from app.api import deps
 from app.core.database import get_db
 from app.models.user import UserModel
@@ -60,6 +73,90 @@ async def login(body:LoginSchema,db:AsyncSession=Depends(get_db)):
 async def is_auth(current_user:UserModel=Depends(deps.is_authenticate)):
     return current_user
     
+def _hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+@user_routes.post("/forgot-password",response_model=MessageResponseSchema,status_code=status.HTTP_200_OK)
+async def forget_password(body:ForgotPasswordSchema,background_tasks:BackgroundTasks,db:AsyncSession=Depends(get_db)):
+    normalized_email=body.email.strip().lower()
+    result=await db.execute(select(UserModel).where(func.lower(UserModel.email)==normalized_email))
+    user=result.scalar_one_or_none()
+    if user and user.is_active:
+        now=datetime.now(timezone.utc)
+        await db.execute(
+            update(PasswordResetToken).where(PasswordResetToken.user_id==user.id,PasswordResetToken.used_at.is_(None)).values(used_at=now))
+        raw_token=secrets.token_urlsafe(32)
+        expires_at=now+timedelta(minutes=settings.PASSWORD_RESET_TOKEN)
+        db.add(PasswordResetToken(user_id=user.id,token_hash=_hash_reset_token(raw_token),expires_at=expires_at))
+        await db.commit()
+        reset_url = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={raw_token}"
+        background_tasks.add_task(send_password_reset_email, user.email, reset_url)
+
+    return {
+        "message": "If an account with that email exists, a password reset link has been sent."
+    }
+
+@user_routes.post("/reset-password",response_model=MessageResponseSchema,status_code=status.HTTP_200_OK)
+async def reset_password(body:ResetPasswordSchema,db:AsyncSession=Depends(get_db)):
+    now=datetime.now(timezone.utc)
+    token_hash=_hash_reset_token(body.token)
+    result=await db.execute(
+        select(PasswordResetToken).where(PasswordResetToken.token_hash==token_hash,PasswordResetToken.used_at.is_(None),PasswordResetToken.expires_at>now).with_for_update()
+    )
+    reset_row=result.scalar_one_or_none()
+    if not reset_row:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset link."
+        )
+    user=await db.get(UserModel,reset_row.user_id)
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset link"
+        )
+    user.hash_password=get_password_hash(body.new_password)
+    await db.execute(update(PasswordResetToken).where(PasswordResetToken.user_id==user.id,PasswordResetToken.used_at.is_(None)).values(used_at=now))
+    await db.commit()
+    return {"message":"Password has been reset. You can log in with your new password."}
+
+@user_routes.patch(
+    "/change-password",
+    response_model=MessageResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+async def change_password(
+    body: ChangePasswordSchema,
+    current_user: UserModel = Depends(deps.is_authenticate),
+    db: AsyncSession = Depends(get_db),
+):
+    if not verify_password(body.current_password, current_user.hash_password):
+        # Return 400 (not 401) so frontend client.js doesn't auto-logout the session
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    if verify_password(body.new_password, current_user.hash_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from your current password.",
+        )
+
+    current_user.hash_password = get_password_hash(body.new_password)
+
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == current_user.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+    await db.commit()
+
+    return {"message": "Password updated successfully."}
 
 
     
