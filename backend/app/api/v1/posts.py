@@ -55,7 +55,7 @@ async def get_all_posts(db:AsyncSession=Depends(get_db),skip:int=0,limit:int=20,
     if user_id is not None:
         query=query.where(PostModel.user_id==user_id)
     if search:
-        query=query.where(or_(PostModel.title.ilike(f"{search}%"),PostModel.content.ilike(f"{search}%")))
+        query=query.where(or_(PostModel.title.ilike(f"%{search}%"),PostModel.content.ilike(f"%{search}%")))
     if sort_by == "top":
         # Highest score of all time
         query = query.order_by(PostModel.score.desc())    
