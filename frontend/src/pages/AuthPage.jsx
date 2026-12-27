@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
-  Check,
   Eye,
   EyeOff,
   Loader2,
@@ -12,20 +11,10 @@ import {
   Waypoints,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { validatePassword } from '../utils/passwordRules';
+import PasswordChecklist from '../components/PasswordChecklist';
 
 const USERNAME_PATTERN = /^[a-z0-9_]+$/;
-
-const PASSWORD_RULES = [
-  { key: 'length', label: 'At least 8 characters', test: (pw) => pw.length >= 8 },
-  { key: 'upper', label: 'One uppercase letter (A-Z)', test: (pw) => /[A-Z]/.test(pw) },
-  { key: 'lower', label: 'One lowercase letter (a-z)', test: (pw) => /[a-z]/.test(pw) },
-  { key: 'number', label: 'One number (0-9)', test: (pw) => /\d/.test(pw) },
-  {
-    key: 'special',
-    label: 'One special character (!@#$...)',
-    test: (pw) => /[^A-Za-z0-9\s]/.test(pw),
-  },
-];
 
 function AuthPage() {
   const { isAuthenticated, isLoading, login, register, clearAuthError } = useAuth();
@@ -77,14 +66,9 @@ function AuthPage() {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
         return 'Please enter a valid email address.';
       }
-      if (new TextEncoder().encode(password).length > 72) {
-        return 'Password must be 72 bytes or fewer.';
-      }
-      const missingRules = PASSWORD_RULES.filter((rule) => !rule.test(password)).map((rule) =>
-        rule.label.toLowerCase()
-      );
-      if (missingRules.length > 0) {
-        return `Password must contain ${missingRules.join(', ')}.`;
+      const passwordError = validatePassword(password);
+      if (passwordError) {
+        return passwordError;
       }
       if (password !== confirmPassword) {
         return 'Passwords do not match.';
@@ -255,9 +239,19 @@ function AuthPage() {
           )}
 
           <div>
-            <label htmlFor="auth-password" className="mb-1.5 block text-xs font-medium text-ink/90">
-              Password
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="auth-password" className="block text-xs font-medium text-ink/90">
+                Password
+              </label>
+              {mode === 'login' && (
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-medium text-highlight transition-colors hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              )}
+            </div>
             <div className="relative">
               <Lock
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
@@ -283,31 +277,7 @@ function AuthPage() {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            {mode === 'register' && (
-              <ul className="mt-2.5 space-y-1" aria-label="Password requirements">
-                {PASSWORD_RULES.map((rule) => {
-                  const passed = rule.test(password);
-                  return (
-                    <li
-                      key={rule.key}
-                      className={`flex items-center gap-2 text-xs transition-colors ${
-                        passed ? 'text-highlight' : 'text-muted'
-                      }`}
-                    >
-                      {passed ? (
-                        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <span
-                          className="mx-[3px] inline-block h-2 w-2 shrink-0 rounded-full border border-muted/60"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span>{rule.label}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            {mode === 'register' && <PasswordChecklist password={password} />}
           </div>
 
           {mode === 'register' && (
