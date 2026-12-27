@@ -30,7 +30,7 @@ async def send_password_reset_email(to_email:str,reset_url:str):
     html_body=f"""
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.5; color: #0f172a;">
       <h2 style="margin-bottom: 8px;">Reset your Nexus Thread password</h2>
-      <p>We received a request to reset your password. This link expires in {settings.PASSWORD_RESET_TOKEN} minutes.</p>
+      <p>We received a request to reset your password. This link expires in {settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES} minutes.</p>
       <p style="margin: 24px 0;">
         <a href="{safe_url}" style="background: #0284c7; color: #ffffff; padding: 10px 20px; border-radius: 9999px; text-decoration: none; font-weight: 600;">
           Reset Password
@@ -44,7 +44,7 @@ async def send_password_reset_email(to_email:str,reset_url:str):
         subject="Reset your Nexus Thread password",
         recipients=[to_email],
         body=html_body,
-        subtype=MessageType.HTML)
+        subtype=MessageType.html)
     try:
         mail_client=_build_mail_client()
         await mail_client.send_message(message)
