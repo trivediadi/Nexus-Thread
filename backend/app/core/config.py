@@ -12,7 +12,7 @@ class Settings(BaseSettings):
 
     #Password reset & email settigs
     FRONTEND_URL:str="http://localhost:5173"
-    PASSWORD_RESET_TOKEN:int=20
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES:int=20
 
     MAIL_MODE:Literal["console","smtp"]="console"
     MAIL_USERNAME:str="" 
