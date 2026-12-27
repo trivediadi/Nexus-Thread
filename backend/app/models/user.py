@@ -3,7 +3,7 @@ from sqlalchemy import String,Boolean,DateTime,func,INTEGER
 from datetime import datetime
 from typing import List,TYPE_CHECKING
 
-
+from app.models.password_reset_token import PasswordResetToken
 from app.core.database import Base
 
 if TYPE_CHECKING:
@@ -26,3 +26,4 @@ class UserModel(Base):
     updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),server_default=func.now(),onupdate=func.now(),nullable=False)
     posts:Mapped[list["PostModel"]]=relationship("PostModel",back_populates="author",cascade="all, delete-orphan")
     comments:Mapped[list["CommentModel"]]=relationship("CommentModel",back_populates="author",cascade="all, delete-orphan")
+    password_reset_tokens:Mapped[list["PasswordResetToken"]]=relationship("PasswordResetToken",back_populates="user",cascade="all,delete-orphan")
