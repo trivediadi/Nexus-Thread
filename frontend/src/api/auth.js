@@ -41,3 +41,44 @@ export async function fetchCurrentUser() {
   const { data } = await apiClient.get('/user/is_auth');
   return data;
 }
+
+/**
+ * Request a password reset link for an account email.
+ * POST /user/forgot-password
+ * Body (ForgotPasswordSchema): { email: string }
+ * Returns (MessageResponseSchema): { message: string }
+ */
+export async function forgotPassword(email) {
+  const { data } = await apiClient.post('/user/forgot-password', {
+    email: email.trim().toLowerCase(),
+  });
+  return data;
+}
+
+/**
+ * Reset a user's password using a one-time reset token.
+ * POST /user/reset-password
+ * Body (ResetPasswordSchema): { token: string, new_password: string }
+ * Returns (MessageResponseSchema): { message: string }
+ */
+export async function resetPassword({ token, new_password }) {
+  const { data } = await apiClient.post('/user/reset-password', {
+    token,
+    new_password,
+  });
+  return data;
+}
+
+/**
+ * Change password for the currently authenticated user (requires bearer token).
+ * PATCH /user/change-password
+ * Body (ChangePasswordSchema): { current_password: string, new_password: string }
+ * Returns (MessageResponseSchema): { message: string }
+ */
+export async function changePassword({ current_password, new_password }) {
+  const { data } = await apiClient.patch('/user/change-password', {
+    current_password,
+    new_password,
+  });
+  return data;
+}
