@@ -9,6 +9,8 @@ import PostDetailPage from './pages/PostDetailPage';
 import SearchAiPage from './pages/SearchAiPage';
 import ProfilePage from './pages/ProfilePage';
 import AuthPage from './pages/AuthPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 
 function App() {
   const navigate = useNavigate();
@@ -49,6 +51,8 @@ function App() {
               <Route path="/search" element={<SearchAiPage />} />
               <Route path="/user/:userId" element={<ProfilePage />} />
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
