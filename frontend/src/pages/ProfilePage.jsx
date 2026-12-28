@@ -1,28 +1,21 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   Bookmark,
   Calendar,
-  CheckCircle2,
-  Eye,
-  EyeOff,
   FileText,
   Inbox,
-  Loader2,
-  Lock,
   Mail,
   MessageSquare,
   RefreshCw,
+  Settings,
   ThumbsUp,
 } from 'lucide-react';
 import { getPosts } from '../api/posts';
-import { changePassword } from '../api/auth';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PostCard from '../components/PostCard';
-import PasswordChecklist from '../components/PasswordChecklist';
-import { validatePassword } from '../utils/passwordRules';
 
 const TABS = [
   { key: 'posts', label: 'Posts', icon: FileText },
@@ -30,186 +23,6 @@ const TABS = [
   { key: 'saved', label: 'Saved', icon: Bookmark },
   { key: 'votes', label: 'Votes', icon: ThumbsUp },
 ];
-
-function ChangePasswordSection() {
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPasswords, setShowPasswords] = useState(false);
-  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setError(null);
-    setSuccess(null);
-
-    if (!currentPassword) {
-      setError('Please enter your current password.');
-      return;
-    }
-
-    const passwordError = validatePassword(newPassword);
-    if (passwordError) {
-      setError(passwordError);
-      return;
-    }
-
-    if (newPassword === currentPassword) {
-      setError('New password must be different from your current password.');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError('New passwords do not match.');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const data = await changePassword({
-        current_password: currentPassword,
-        new_password: newPassword,
-      });
-      setSuccess(data?.message || 'Password updated successfully.');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to update password. Please try again.'));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/20 text-highlight">
-            <Lock className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="text-sm font-semibold text-ink sm:text-base">Change Password</h2>
-            <p className="text-xs text-muted">Update your password to keep your account secure.</p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowPasswords((prev) => !prev)}
-          aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-ink"
-        >
-          {showPasswords ? (
-            <>
-              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Hide</span>
-            </>
-          ) : (
-            <>
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Show</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      <form onSubmit={handleSubmit} noValidate className="mt-4 max-w-md space-y-4">
-        {error && (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {success && (
-          <div
-            role="status"
-            className="flex items-start gap-2.5 rounded-xl border border-highlight/35 bg-highlight/10 px-3.5 py-2.5 text-xs text-ink"
-          >
-            <CheckCircle2
-              className="mt-0.5 h-4 w-4 shrink-0 text-highlight"
-              aria-hidden="true"
-            />
-            <span>{success}</span>
-          </div>
-        )}
-
-        <div>
-          <label
-            htmlFor="profile-current-password"
-            className="mb-1.5 block text-xs font-medium text-ink/90"
-          >
-            Current Password
-          </label>
-          <input
-            id="profile-current-password"
-            type={showPasswords ? 'text' : 'password'}
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-            placeholder="Enter your current password"
-            disabled={isSubmitting}
-            className="w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-highlight focus:outline-none focus:ring-2 focus:ring-highlight/20 disabled:opacity-60"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="profile-new-password"
-            className="mb-1.5 block text-xs font-medium text-ink/90"
-          >
-            New Password
-          </label>
-          <input
-            id="profile-new-password"
-            type={showPasswords ? 'text' : 'password'}
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            placeholder="8+ chars, upper, lower, number, symbol"
-            disabled={isSubmitting}
-            className="w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-highlight focus:outline-none focus:ring-2 focus:ring-highlight/20 disabled:opacity-60"
-          />
-          <PasswordChecklist password={newPassword} />
-        </div>
-
-        <div>
-          <label
-            htmlFor="profile-confirm-password"
-            className="mb-1.5 block text-xs font-medium text-ink/90"
-          >
-            Confirm New Password
-          </label>
-          <input
-            id="profile-confirm-password"
-            type={showPasswords ? 'text' : 'password'}
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            placeholder="Re-enter your new password"
-            disabled={isSubmitting}
-            className="w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-highlight focus:outline-none focus:ring-2 focus:ring-highlight/20 disabled:opacity-60"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover focus:outline-none focus:ring-2 focus:ring-highlight/40 disabled:cursor-not-allowed disabled:opacity-70"
-        >
-          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          <span>Update Password</span>
-        </button>
-      </form>
-    </section>
-  );
-}
 
 function ProfilePage() {
   const { userId } = useParams();
@@ -291,12 +104,24 @@ function ProfilePage() {
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-xl font-bold text-ink">{displayName}</h1>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-xl font-bold text-ink">{displayName}</h1>
+                {isOwnProfile && (
+                  <span className="rounded-full border border-highlight/35 bg-highlight/10 px-2.5 py-0.5 text-[11px] font-medium text-highlight">
+                    You
+                  </span>
+                )}
+              </div>
+
               {isOwnProfile && (
-                <span className="rounded-full border border-highlight/35 bg-highlight/10 px-2.5 py-0.5 text-[11px] font-medium text-highlight">
-                  You
-                </span>
+                <Link
+                  to="/settings/profile"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-highlight/50 hover:bg-elevated hover:text-highlight"
+                >
+                  <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Settings</span>
+                </Link>
               )}
             </div>
 
@@ -418,9 +243,6 @@ function ProfilePage() {
           </p>
         </section>
       )}
-
-      {/* Own Profile Security Section */}
-      {isOwnProfile && <ChangePasswordSection />}
     </div>
   );
 }
