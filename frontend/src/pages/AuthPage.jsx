@@ -11,10 +11,8 @@ import {
   Waypoints,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { validatePassword } from '../utils/passwordRules';
+import { USERNAME_PATTERN, validatePassword } from '../utils/passwordRules';
 import PasswordChecklist from '../components/PasswordChecklist';
-
-const USERNAME_PATTERN = /^[a-z0-9_]+$/;
 
 function AuthPage() {
   const { isAuthenticated, isLoading, login, register, clearAuthError } = useAuth();
