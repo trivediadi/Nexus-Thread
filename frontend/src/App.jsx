@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
 import RecentPostsSidebar from './components/RecentPostsSidebar';
@@ -8,9 +8,31 @@ import FeedPage from './pages/FeedPage';
 import PostDetailPage from './pages/PostDetailPage';
 import SearchAiPage from './pages/SearchAiPage';
 import ProfilePage from './pages/ProfilePage';
+import SettingsPage from './pages/SettingsPage';
 import AuthPage from './pages/AuthPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import { useAuth } from './context/AuthContext';
+
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) {
+    return (
+      <div className="animate-pulse rounded-xl border border-border bg-surface p-6">
+        <div className="h-6 w-32 rounded bg-elevated" />
+        <div className="mt-4 h-4 w-2/3 rounded bg-elevated" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/auth" replace state={{ from: location.pathname }} />;
+  }
+
+  return children;
+}
 
 function App() {
   const navigate = useNavigate();
@@ -50,6 +72,22 @@ function App() {
               <Route path="/posts/:id" element={<PostDetailPage />} />
               <Route path="/search" element={<SearchAiPage />} />
               <Route path="/user/:userId" element={<ProfilePage />} />
+              <Route
+                path="/settings"
+                element={
+                  <ProtectedRoute>
+                    <Navigate to="/settings/account" replace />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/settings/:tab"
+                element={
+                  <ProtectedRoute>
+                    <SettingsPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="/auth" element={<AuthPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
