@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { getPosts } from '../api/posts';
 import { getApiErrorMessage } from '../api/client';
+import { getPreferences } from '../utils/preferences';
 import PostCard from '../components/PostCard';
 
 const SORT_OPTIONS = [
@@ -45,7 +46,8 @@ function PostCardSkeleton() {
 
 function FeedPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const rawSort = searchParams.get('sort_by') || 'new';
+  const [defaultSort] = useState(() => getPreferences().defaultSort);
+  const rawSort = searchParams.get('sort_by') || defaultSort;
   const sortBy = VALID_SORTS.has(rawSort) ? rawSort : 'new';
 
   const [retryCount, setRetryCount] = useState(0);
