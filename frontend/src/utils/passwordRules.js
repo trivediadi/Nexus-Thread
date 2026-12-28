@@ -1,3 +1,5 @@
+export const USERNAME_PATTERN = /^[a-z0-9_]+$/;
+
 export const PASSWORD_RULES = [
   {
     key: 'length',
