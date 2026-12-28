@@ -7,6 +7,7 @@ import {
   Menu,
   Plus,
   Search,
+  Settings,
   Sparkles,
   User,
   Waypoints,
@@ -214,6 +215,16 @@ function Navbar({ onToggleMobileMenu, onCreateClick }) {
                     >
                       <User className="h-4 w-4 text-muted" aria-hidden="true" />
                       Profile
+                    </Link>
+
+                    <Link
+                      to="/settings"
+                      role="menuitem"
+                      onClick={() => setIsMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-elevated hover:text-highlight"
+                    >
+                      <Settings className="h-4 w-4 text-muted" aria-hidden="true" />
+                      Settings
                     </Link>
 
                     <button
