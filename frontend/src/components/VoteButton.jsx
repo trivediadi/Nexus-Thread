@@ -45,7 +45,7 @@ function VoteButton({
       const confirmedScore =
         typeof result?.new_score === 'number' ? result.new_score : optimisticScore;
       setDisplayScore(confirmedScore);
-      if (onScoreChange) onScoreChange(confirmedScore);
+      if (onScoreChange) onScoreChange(confirmedScore, nextDir);
     } catch (error) {
       const status = error?.response?.status;
       setDisplayScore(prevScore);
