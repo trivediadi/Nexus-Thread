@@ -1,6 +1,7 @@
 from pydantic import BaseModel,ConfigDict
 from app.schemas.user import PublicUserSchema
 from datetime import datetime
+from typing import Literal
 
 class PostCreateSchema(BaseModel):
     title:str
@@ -28,3 +29,6 @@ class AISearchResponse(BaseModel):
     answer:str
     recommended_posts:list[PostResponseSchema]=[]
     web_sources:list[str]=[]
+
+class VotedPostResponseSchema(PostResponseSchema):
+    user_vote: Literal[1, -1]
