@@ -88,6 +88,34 @@ function SearchAiContent({ rawQuery }) {
     });
   };
 
+  const handlePostUpdated = (updatedPost) => {
+    setSearchState((prev) => {
+      if (!prev.data?.recommended_posts) return prev;
+      return {
+        ...prev,
+        data: {
+          ...prev.data,
+          recommended_posts: prev.data.recommended_posts.map((post) =>
+            post.id === updatedPost.id ? updatedPost : post
+          ),
+        },
+      };
+    });
+  };
+
+  const handlePostDeleted = (postId) => {
+    setSearchState((prev) => {
+      if (!prev.data?.recommended_posts) return prev;
+      return {
+        ...prev,
+        data: {
+          ...prev.data,
+          recommended_posts: prev.data.recommended_posts.filter((post) => post.id !== postId),
+        },
+      };
+    });
+  };
+
   const isCommunitySource = result?.source_type === 'community_posts';
   const recommendedPosts = Array.isArray(result?.recommended_posts)
     ? result.recommended_posts
@@ -254,6 +282,8 @@ function SearchAiContent({ rawQuery }) {
                     key={post.id}
                     post={post}
                     onScoreChange={handleScoreChange}
+                    onPostUpdated={handlePostUpdated}
+                    onPostDeleted={handlePostDeleted}
                   />
                 ))}
               </div>
