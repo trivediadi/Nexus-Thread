@@ -106,6 +106,22 @@ function FeedPage() {
     }));
   };
 
+  const handlePostUpdated = (updatedPost) => {
+    setFeedState((prev) => ({
+      ...prev,
+      posts: prev.posts.map((post) =>
+        post.id === updatedPost.id ? updatedPost : post
+      ),
+    }));
+  };
+
+  const handlePostDeleted = (postId) => {
+    setFeedState((prev) => ({
+      ...prev,
+      posts: prev.posts.filter((post) => post.id !== postId),
+    }));
+  };
+
   return (
     <div className="space-y-4">
       {/* Feed Header & Sort Bar */}
@@ -198,7 +214,13 @@ function FeedPage() {
       {!isLoading && !error && posts.length > 0 && (
         <div className="space-y-3">
           {posts.map((post) => (
-            <PostCard key={post.id} post={post} onScoreChange={handleScoreChange} />
+            <PostCard
+              key={post.id}
+              post={post}
+              onScoreChange={handleScoreChange}
+              onPostUpdated={handlePostUpdated}
+              onPostDeleted={handlePostDeleted}
+            />
           ))}
         </div>
       )}
