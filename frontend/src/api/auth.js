@@ -82,3 +82,13 @@ export async function changePassword({ current_password, new_password }) {
   });
   return data;
 }
+
+/**
+ * Fetch a user's public profile (no authentication required).
+ * GET /user/{user_id}
+ * Returns (PublicUserSchema): { id, name, username, created_at }
+ */
+export async function getPublicProfile(userId) {
+  const { data } = await apiClient.get(`/user/${userId}`);
+  return data;
+}
