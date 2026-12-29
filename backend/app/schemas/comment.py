@@ -3,7 +3,7 @@ from pydantic import BaseModel,ConfigDict
 from datetime import datetime
 
 
-from app.schemas.user import UserResponseSchema
+from app.schemas.user import PublicUserSchema
 
 class CommentCreateSchema(BaseModel):
     content:str
@@ -19,7 +19,7 @@ class CommentResponseSchema(BaseModel):
     user_id:int
     post_id:int
     parent_id:int | None=None
-    author:UserResponseSchema 
+    author:PublicUserSchema
     created_at:datetime
     updated_at:datetime
     replies:list[CommentResponseSchema]=[]
