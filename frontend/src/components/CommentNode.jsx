@@ -6,13 +6,13 @@ import {
   ChevronRight,
   Loader2,
   MessageSquareReply,
-  Pencil,
-  Trash2,
 } from 'lucide-react';
 import { createComment, deleteComment, updateComment, voteComment } from '../api/comments';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import VoteButton from './VoteButton';
+import ActionMenu from './ActionMenu';
+import ConfirmDeleteModal from './ConfirmDeleteModal';
 
 const MAX_VISUAL_DEPTH = 6;
 
@@ -61,6 +61,7 @@ function CommentNode({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
 
   const isOwner = Boolean(isAuthenticated && user?.id === comment.user_id);
   const authorName = comment.author?.username || `user-${comment.user_id}`;
@@ -138,15 +139,15 @@ function CommentNode({
 
   const handleDelete = async () => {
     setIsDeleting(true);
-    setActionError(null);
+    setDeleteError(null);
     try {
       await deleteComment(postId, comment.id);
+      setConfirmDelete(false);
       if (onCommentDeleted) {
         onCommentDeleted(comment.id);
       }
     } catch (error) {
-      setActionError(getApiErrorMessage(error, 'Failed to delete comment.'));
-      setConfirmDelete(false);
+      setDeleteError(getApiErrorMessage(error, 'Failed to delete comment.'));
     } finally {
       setIsDeleting(false);
     }
@@ -282,53 +283,21 @@ function CommentNode({
                   <span>Reply</span>
                 </button>
 
-                {isOwner && !confirmDelete && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditText(comment.content);
-                        setIsReplying(false);
-                        setIsEditing(true);
-                        setActionError(null);
-                      }}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-ink"
-                    >
-                      <Pencil className="h-3 w-3" aria-hidden="true" />
-                      <span>Edit</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(true)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
-                      <span>Delete</span>
-                    </button>
-                  </>
-                )}
-
-                {isOwner && confirmDelete && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/10 px-2.5 py-0.5 text-xs">
-                    <span className="text-rose-200">Delete?</span>
-                    <button
-                      type="button"
-                      onClick={handleDelete}
-                      disabled={isDeleting}
-                      className="cursor-pointer font-semibold text-rose-400 hover:underline disabled:opacity-60"
-                    >
-                      {isDeleting ? 'Deleting...' : 'Confirm'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      disabled={isDeleting}
-                      className="cursor-pointer text-muted hover:text-ink"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                {isOwner && (
+                  <ActionMenu
+                    ariaLabel="Comment options"
+                    onEdit={() => {
+                      setEditText(comment.content);
+                      setIsReplying(false);
+                      setIsEditing(true);
+                      setActionError(null);
+                    }}
+                    onDelete={() => {
+                      setDeleteError(null);
+                      setActionError(null);
+                      setConfirmDelete(true);
+                    }}
+                  />
                 )}
               </div>
             )}
@@ -389,6 +358,23 @@ function CommentNode({
           </div>
         )}
       </article>
+
+      <ConfirmDeleteModal
+        isOpen={confirmDelete}
+        title="Delete comment?"
+        message={
+          replies.length > 0
+            ? 'Are you sure you want to delete this comment and its replies? This action cannot be undone.'
+            : 'Are you sure you want to delete this comment? This action cannot be undone.'
+        }
+        isDeleting={isDeleting}
+        error={deleteError}
+        onConfirm={handleDelete}
+        onCancel={() => {
+          setConfirmDelete(false);
+          setDeleteError(null);
+        }}
+      />
     </div>
   );
 }
