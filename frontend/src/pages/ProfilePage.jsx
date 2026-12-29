@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -10,12 +10,10 @@ import {
   Loader2,
   Mail,
   MessageSquare,
-  Pencil,
   RefreshCw,
   Settings,
   ThumbsDown,
   ThumbsUp,
-  Trash2,
   UserX,
 } from 'lucide-react';
 import { getPublicProfile } from '../api/auth';
@@ -24,6 +22,8 @@ import { deleteComment, getUserComments, updateComment } from '../api/comments';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PostCard from '../components/PostCard';
+import ActionMenu from '../components/ActionMenu';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 
 function formatRelativeTime(isoDate) {
   if (!isoDate) return '';
@@ -45,6 +45,7 @@ function ProfileCommentItem({ comment, isOwnProfile, onUpdated, onDeleted }) {
   const [isSaving, setIsSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
   const [actionError, setActionError] = useState(null);
 
   const relativeTime = formatRelativeTime(comment.created_at);
@@ -81,13 +82,13 @@ function ProfileCommentItem({ comment, isOwnProfile, onUpdated, onDeleted }) {
 
   const handleDelete = async () => {
     setIsDeleting(true);
-    setActionError(null);
+    setDeleteError(null);
     try {
       await deleteComment(comment.post_id, comment.id);
+      setConfirmDelete(false);
       onDeleted(comment.id);
     } catch (err) {
-      setActionError(getApiErrorMessage(err, 'Failed to delete comment.'));
-      setConfirmDelete(false);
+      setDeleteError(getApiErrorMessage(err, 'Failed to delete comment.'));
     } finally {
       setIsDeleting(false);
     }
@@ -118,54 +119,20 @@ function ProfileCommentItem({ comment, isOwnProfile, onUpdated, onDeleted }) {
           {wasEdited && <span className="italic text-muted/80">(edited)</span>}
         </div>
 
-        {isOwnProfile && !isEditing && !confirmDelete && (
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                setEditText(comment.content);
-                setActionError(null);
-                setIsEditing(true);
-              }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-ink"
-            >
-              <Pencil className="h-3 w-3" aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActionError(null);
-                setConfirmDelete(true);
-              }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-rose-400"
-            >
-              <Trash2 className="h-3 w-3" aria-hidden="true" />
-              <span>Delete</span>
-            </button>
-          </div>
-        )}
-
-        {isOwnProfile && !isEditing && confirmDelete && (
-          <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/10 px-2.5 py-0.5 text-xs">
-            <span className="text-rose-200">Delete?</span>
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={isDeleting}
-              className="cursor-pointer font-semibold text-rose-400 hover:underline disabled:opacity-60"
-            >
-              {isDeleting ? 'Deleting...' : 'Confirm'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(false)}
-              disabled={isDeleting}
-              className="cursor-pointer text-muted hover:text-ink"
-            >
-              Cancel
-            </button>
-          </div>
+        {isOwnProfile && !isEditing && (
+          <ActionMenu
+            ariaLabel="Comment options"
+            onEdit={() => {
+              setEditText(comment.content);
+              setActionError(null);
+              setIsEditing(true);
+            }}
+            onDelete={() => {
+              setDeleteError(null);
+              setActionError(null);
+              setConfirmDelete(true);
+            }}
+          />
         )}
       </div>
 
@@ -232,6 +199,19 @@ function ProfileCommentItem({ comment, isOwnProfile, onUpdated, onDeleted }) {
           View in thread
         </Link>
       </footer>
+
+      <ConfirmDeleteModal
+        isOpen={confirmDelete}
+        title="Delete comment?"
+        message="Are you sure you want to delete this comment? Any replies to it will also be removed, and this action cannot be undone."
+        isDeleting={isDeleting}
+        error={deleteError}
+        onConfirm={handleDelete}
+        onCancel={() => {
+          setConfirmDelete(false);
+          setDeleteError(null);
+        }}
+      />
     </article>
   );
 }
@@ -244,8 +224,6 @@ function ProfileContent() {
 
   const [activeTab, setActiveTab] = useState('posts');
   const [voteFilter, setVoteFilter] = useState('up');
-  const [voteNotice, setVoteNotice] = useState(null);
-  const noticeTimerRef = useRef(null);
 
   const [profileRetry, setProfileRetry] = useState(0);
   const [profileState, setProfileState] = useState({
@@ -275,12 +253,6 @@ function ProfileContent() {
     posts: [],
     error: null,
   });
-
-  useEffect(() => {
-    return () => {
-      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    };
-  }, []);
 
   // Derive visible tabs (Votes tab is private / owner-only)
   const visibleTabs = [
@@ -441,12 +413,6 @@ function ProfileContent() {
     };
   }, [isOwnProfile, activeTab, voteFilter, votesKey]);
 
-  const showVoteNotice = (message) => {
-    setVoteNotice(message);
-    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setVoteNotice(null), 2600);
-  };
-
   const handlePostScoreChange = (postId, newScore) => {
     setPostsState((prev) => ({
       ...prev,
@@ -456,26 +422,13 @@ function ProfileContent() {
     }));
   };
 
-  const handleVoteTabScoreChange = (postId, newScore, nextDir) => {
-    const requiredDir = voteFilter === 'up' ? 1 : -1;
-    if (nextDir === 0 || nextDir !== requiredDir) {
-      setVotesState((prev) => ({
-        ...prev,
-        posts: prev.posts.filter((post) => post.id !== postId),
-      }));
-      if (nextDir === 0) {
-        showVoteNotice('Vote removed');
-      } else {
-        showVoteNotice(nextDir === 1 ? 'Moved to Upvoted' : 'Moved to Downvoted');
-      }
-    } else {
-      setVotesState((prev) => ({
-        ...prev,
-        posts: prev.posts.map((post) =>
-          post.id === postId ? { ...post, score: newScore, user_vote: nextDir } : post
-        ),
-      }));
-    }
+  const handleVoteTabScoreChange = (postId, newScore) => {
+    setVotesState((prev) => ({
+      ...prev,
+      posts: prev.posts.map((post) =>
+        post.id === postId ? { ...post, score: newScore } : post
+      ),
+    }));
 
     // Keep Posts list score synced if already loaded
     handlePostScoreChange(postId, newScore);
@@ -831,16 +784,6 @@ function ProfileContent() {
                 );
               })}
             </div>
-
-            {voteNotice && (
-              <span
-                role="status"
-                aria-live="polite"
-                className="rounded-full border border-highlight/30 bg-highlight/10 px-3 py-1 text-xs font-medium text-highlight"
-              >
-                {voteNotice}
-              </span>
-            )}
           </div>
 
           {isVotesLoading && (
@@ -898,7 +841,7 @@ function ProfileContent() {
             <div className="space-y-3">
               {votedPosts.map((post) => (
                 <PostCard
-                  key={`${post.id}-${post.user_vote}`}
+                  key={post.id}
                   post={post}
                   initialUserVote={post.user_vote}
                   onScoreChange={handleVoteTabScoreChange}
