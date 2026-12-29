@@ -15,6 +15,7 @@ from app.schemas.user import(
     UserSchema,
     LoginSchema,
     UserResponseSchema,
+    PublicUserSchema,
     TokenSchema,
     ChangePasswordSchema,
     ForgotPasswordSchema,
@@ -69,11 +70,26 @@ async def login(body:LoginSchema,db:AsyncSession=Depends(get_db)):
             "token_type":"bearer"}
 
 
-
 @user_routes.get("/is_auth",response_model=UserResponseSchema,status_code=status.HTTP_200_OK)
 async def is_auth(current_user:UserModel=Depends(deps.is_authenticate)):
     return current_user
-    
+
+
+
+@user_routes.get("/{user_id}",response_model=PublicUserSchema,status_code=status.HTTP_200_OK)
+
+async def get_public_profile(user_id:int,db:AsyncSession=Depends(get_db),):
+    result=await db.execute(select(UserModel).where(UserModel.id==user_id,UserModel.is_active.is_(True)))
+    user=result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="User not found")
+    return user
+
+
+
+
+
+
 def _hash_reset_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
