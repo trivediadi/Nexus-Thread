@@ -26,3 +26,18 @@ class CommentResponseSchema(BaseModel):
     model_config=ConfigDict(from_attributes=True)
 
 
+class CommentPostSummarySchema(BaseModel):
+    id:int
+    title:str
+    model_config=ConfigDict(from_attributes=True)
+
+class UserCommentResponseSchema(BaseModel):
+    id:int
+    content:str
+    score:int
+    post_id:int
+    parent_id:int|None=None
+    created_at:datetime
+    updated_at:datetime
+    post:CommentPostSummarySchema
+    model_config=ConfigDict(from_attributes=True)
