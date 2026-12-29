@@ -6,11 +6,9 @@ import {
   Check,
   Loader2,
   MessageSquare,
-  Pencil,
   RefreshCw,
   Share2,
   Sparkles,
-  Trash2,
 } from 'lucide-react';
 import { deletePost, getPostById, summarizePost, updatePost, votePost } from '../api/posts';
 import { createComment, getComments } from '../api/comments';
@@ -18,6 +16,8 @@ import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import VoteButton from '../components/VoteButton';
 import CommentNode from '../components/CommentNode';
+import ActionMenu from '../components/ActionMenu';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { recordRecentPost } from '../components/RecentPostsSidebar';
 
 const MAX_TITLE_LENGTH = 255;
@@ -134,6 +134,7 @@ function PostDetailContent() {
 
   const [confirmDeletePost, setConfirmDeletePost] = useState(false);
   const [isDeletingPost, setIsDeletingPost] = useState(false);
+  const [deletePostError, setDeletePostError] = useState(null);
 
   const [highlightedCommentId, setHighlightedCommentId] = useState(null);
 
@@ -338,13 +339,13 @@ function PostDetailContent() {
 
   const handleDeletePost = async () => {
     setIsDeletingPost(true);
-    setActionError(null);
+    setDeletePostError(null);
     try {
       await deletePost(numericPostId);
+      setConfirmDeletePost(false);
       navigate('/', { replace: true });
     } catch (error) {
-      setActionError(getApiErrorMessage(error, 'Failed to delete post.'));
-      setConfirmDeletePost(false);
+      setDeletePostError(getApiErrorMessage(error, 'Failed to delete post.'));
       setIsDeletingPost(false);
     }
   };
@@ -487,48 +488,16 @@ function PostDetailContent() {
               {postWasEdited && <span className="italic text-muted/80">(edited)</span>}
             </div>
 
-            {isPostOwner && !isEditingPost && !confirmDeletePost && (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handleStartEditPost}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-ink"
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                  Edit post
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeletePost(true)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-rose-400"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Delete post
-                </button>
-              </div>
-            )}
-
-            {isPostOwner && !isEditingPost && confirmDeletePost && (
-              <div className="inline-flex items-center gap-2 rounded-full border border-rose-400/35 bg-rose-500/10 px-3 py-1 text-xs">
-                <span className="text-rose-200">Delete post?</span>
-                <button
-                  type="button"
-                  onClick={handleDeletePost}
-                  disabled={isDeletingPost}
-                  className="cursor-pointer font-semibold text-rose-400 hover:underline disabled:opacity-60"
-                >
-                  {isDeletingPost ? 'Deleting...' : 'Confirm'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeletePost(false)}
-                  disabled={isDeletingPost}
-                  className="cursor-pointer text-muted hover:text-ink"
-                >
-                  Cancel
-                </button>
-              </div>
+            {isPostOwner && !isEditingPost && (
+              <ActionMenu
+                ariaLabel="Post options"
+                onEdit={handleStartEditPost}
+                onDelete={() => {
+                  setDeletePostError(null);
+                  setActionError(null);
+                  setConfirmDeletePost(true);
+                }}
+              />
             )}
           </header>
 
@@ -820,6 +789,18 @@ function PostDetailContent() {
           </div>
         </section>
       )}
+      <ConfirmDeleteModal
+        isOpen={confirmDeletePost}
+        title="Delete post?"
+        message="Are you sure you want to delete this post? All comments on it will also be removed, and this action cannot be undone."
+        isDeleting={isDeletingPost}
+        error={deletePostError}
+        onConfirm={handleDeletePost}
+        onCancel={() => {
+          setConfirmDeletePost(false);
+          setDeletePostError(null);
+        }}
+      />
     </div>
   );
 }
