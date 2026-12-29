@@ -7,15 +7,15 @@ import {
   ChevronUp,
   Loader2,
   MessageSquare,
-  Pencil,
   Share2,
   Sparkles,
-  Trash2,
 } from 'lucide-react';
 import { deletePost, summarizePost, updatePost, votePost } from '../api/posts';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import VoteButton from './VoteButton';
+import ActionMenu from './ActionMenu';
+import ConfirmDeleteModal from './ConfirmDeleteModal';
 
 const MAX_TITLE_LENGTH = 255;
 
@@ -54,6 +54,7 @@ function PostCard({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
 
   const [summary, setSummary] = useState(null);
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
@@ -133,15 +134,15 @@ function PostCard({
 
   const handleDelete = async () => {
     setIsDeleting(true);
-    setActionError(null);
+    setDeleteError(null);
     try {
       await deletePost(post.id);
+      setConfirmDelete(false);
       if (onPostDeleted) {
         onPostDeleted(post.id);
       }
     } catch (error) {
-      setActionError(getApiErrorMessage(error, 'Failed to delete post.'));
-      setConfirmDelete(false);
+      setDeleteError(getApiErrorMessage(error, 'Failed to delete post.'));
     } finally {
       setIsDeleting(false);
     }
@@ -206,51 +207,16 @@ function PostCard({
           {wasEdited && <span className="italic text-muted/80">(edited)</span>}
         </div>
 
-        {isOwner && !isEditing && !confirmDelete && (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={handleStartEdit}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-ink"
-            >
-              <Pencil className="h-3 w-3" aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmDelete(true);
-                setActionError(null);
-              }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-rose-400"
-            >
-              <Trash2 className="h-3 w-3" aria-hidden="true" />
-              <span>Delete</span>
-            </button>
-          </div>
-        )}
-
-        {isOwner && !isEditing && confirmDelete && (
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/10 px-2.5 py-0.5 text-xs">
-            <span className="text-rose-200">Delete?</span>
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={isDeleting}
-              className="cursor-pointer font-semibold text-rose-400 hover:underline disabled:opacity-60"
-            >
-              {isDeleting ? 'Deleting...' : 'Confirm'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(false)}
-              disabled={isDeleting}
-              className="cursor-pointer text-muted hover:text-ink"
-            >
-              Cancel
-            </button>
-          </div>
+        {isOwner && !isEditing && (
+          <ActionMenu
+            ariaLabel="Post options"
+            onEdit={handleStartEdit}
+            onDelete={() => {
+              setDeleteError(null);
+              setActionError(null);
+              setConfirmDelete(true);
+            }}
+          />
         )}
       </header>
 
@@ -454,6 +420,19 @@ function PostCard({
             ))}
         </button>
       </footer>
+
+      <ConfirmDeleteModal
+        isOpen={confirmDelete}
+        title="Delete post?"
+        message="Are you sure you want to delete this post? All comments on it will also be removed, and this action cannot be undone."
+        isDeleting={isDeleting}
+        error={deleteError}
+        onConfirm={handleDelete}
+        onCancel={() => {
+          setConfirmDelete(false);
+          setDeleteError(null);
+        }}
+      />
     </article>
   );
 }
