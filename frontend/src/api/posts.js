@@ -112,3 +112,18 @@ export async function summarizePost(postId) {
   const { data } = await apiClient.post(`/posts/${postId}/summarize`);
   return data;
 }
+
+/**
+ * Fetch the authenticated user's own voted posts (private, JWT-scoped).
+ * GET /posts/me/votes?direction=up|down&skip=0&limit=20
+ * Returns (VotedPostResponseSchema[]): PostResponseSchema & { user_vote: 1 | -1 }
+ */
+export async function getMyVotes({ direction, skip = 0, limit = 20 } = {}) {
+  const params = { skip, limit };
+  if (direction === 'up' || direction === 'down') {
+    params.direction = direction;
+  }
+
+  const { data } = await apiClient.get('/posts/me/votes', { params });
+  return data;
+}
