@@ -5,7 +5,7 @@ from sqlalchemy import text
 from app.core.database import Base,engine
 from app.api.v1.auth import user_routes
 from app.api.v1.posts import post_routes
-from app.api.v1.comments import comment_routes
+from app.api.v1.comments import comment_routes,user_comment_route
 from app.api.v1.search_ai import search_route
 @asynccontextmanager
 async def lifespan(app:FastAPI):
@@ -29,4 +29,5 @@ app.add_middleware(
 app.include_router(user_routes)
 app.include_router(post_routes)
 app.include_router(comment_routes)
+app.include_router(user_comment_route)
 app.include_router(search_route)
