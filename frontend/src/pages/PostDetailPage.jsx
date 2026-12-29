@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
   Check,
   Loader2,
   MessageSquare,
+  Pencil,
   RefreshCw,
   Share2,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { deletePost, getPostById, summarizePost, votePost } from '../api/posts';
+import { deletePost, getPostById, summarizePost, updatePost, votePost } from '../api/posts';
 import { createComment, getComments } from '../api/comments';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import VoteButton from '../components/VoteButton';
 import CommentNode from '../components/CommentNode';
 import { recordRecentPost } from '../components/RecentPostsSidebar';
+
+const MAX_TITLE_LENGTH = 255;
 
 function formatRelativeTime(isoDate) {
   if (!isoDate) return '';
@@ -90,9 +93,12 @@ function removeCommentFromTree(comments, targetId) {
 
 function PostDetailContent() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
+
+  const targetCommentId = searchParams.get('comment');
 
   const numericPostId = Number(id);
   const statePost =
@@ -121,8 +127,15 @@ function PostDetailContent() {
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState(null);
 
+  const [isEditingPost, setIsEditingPost] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
+
   const [confirmDeletePost, setConfirmDeletePost] = useState(false);
   const [isDeletingPost, setIsDeletingPost] = useState(false);
+
+  const [highlightedCommentId, setHighlightedCommentId] = useState(null);
 
   const [newCommentText, setNewCommentText] = useState('');
   const [commentError, setCommentError] = useState(null);
@@ -212,15 +225,32 @@ function PostDetailContent() {
     }
   }, [activePost]);
 
+  // Scroll smoothly to ?comment=<id> and apply a brief highlight ring
+  useEffect(() => {
+    if (!targetCommentId || isCommentsLoading || comments.length === 0) return;
+
+    const target = document.getElementById(`comment-${targetCommentId}`);
+    if (!target) return;
+
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const showTimer = setTimeout(() => setHighlightedCommentId(targetCommentId), 0);
+    const clearTimer = setTimeout(() => setHighlightedCommentId(null), 2600);
+
+    return () => {
+      clearTimeout(showTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [targetCommentId, isCommentsLoading, comments.length]);
+
   // Scroll to #comments anchor when linked from PostCard
   useEffect(() => {
-    if (location.hash === '#comments' && !isPostLoading) {
+    if (location.hash === '#comments' && !isPostLoading && !targetCommentId) {
       const target = document.getElementById('comments');
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
-  }, [location.hash, isPostLoading]);
+  }, [location.hash, isPostLoading, targetCommentId]);
 
   const handleShare = async () => {
     const shareUrl = `${window.location.origin}/posts/${id}`;
@@ -259,6 +289,50 @@ function PostDetailContent() {
       setSummaryError(getApiErrorMessage(error, 'Failed to generate AI summary.'));
     } finally {
       setIsSummarizing(false);
+    }
+  };
+
+  const handleStartEditPost = () => {
+    if (!activePost) return;
+    setEditTitle(activePost.title);
+    setEditContent(activePost.content);
+    setConfirmDeletePost(false);
+    setActionError(null);
+    setIsEditingPost(true);
+  };
+
+  const handleEditPostSubmit = async (event) => {
+    event.preventDefault();
+    const trimmedTitle = editTitle.trim();
+    const trimmedContent = editContent.trim();
+
+    if (!trimmedTitle) {
+      setActionError('Post title cannot be empty.');
+      return;
+    }
+    if (trimmedTitle.length > MAX_TITLE_LENGTH) {
+      setActionError(`Title must be ${MAX_TITLE_LENGTH} characters or fewer.`);
+      return;
+    }
+    if (!trimmedContent) {
+      setActionError('Post content cannot be empty.');
+      return;
+    }
+
+    setIsSubmittingEdit(true);
+    setActionError(null);
+    try {
+      const updatedPost = await updatePost(numericPostId, {
+        title: trimmedTitle,
+        content: trimmedContent,
+      });
+      setPostState({ key: postKey, post: updatedPost, error: null });
+      recordRecentPost(updatedPost);
+      setIsEditingPost(false);
+    } catch (error) {
+      setActionError(getApiErrorMessage(error, 'Failed to update post.'));
+    } finally {
+      setIsSubmittingEdit(false);
     }
   };
 
@@ -331,6 +405,10 @@ function PostDetailContent() {
   const authorInitial = (activePost?.author?.name?.trim() || authorName || 'U')
     .charAt(0)
     .toUpperCase();
+  const postWasEdited =
+    activePost?.updated_at &&
+    activePost?.created_at &&
+    new Date(activePost.updated_at).getTime() - new Date(activePost.created_at).getTime() > 2000;
 
   return (
     <div className="space-y-4">
@@ -406,20 +484,32 @@ function PostDetailContent() {
                   </time>
                 </>
               )}
+              {postWasEdited && <span className="italic text-muted/80">(edited)</span>}
             </div>
 
-            {isPostOwner && !confirmDeletePost && (
-              <button
-                type="button"
-                onClick={() => setConfirmDeletePost(true)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-rose-400"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Delete post
-              </button>
+            {isPostOwner && !isEditingPost && !confirmDeletePost && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleStartEditPost}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-ink"
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit post
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeletePost(true)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete post
+                </button>
+              </div>
             )}
 
-            {isPostOwner && confirmDeletePost && (
+            {isPostOwner && !isEditingPost && confirmDeletePost && (
               <div className="inline-flex items-center gap-2 rounded-full border border-rose-400/35 bg-rose-500/10 px-3 py-1 text-xs">
                 <span className="text-rose-200">Delete post?</span>
                 <button
@@ -442,13 +532,78 @@ function PostDetailContent() {
             )}
           </header>
 
-          <h1 className="mt-4 text-xl font-bold leading-snug text-ink sm:text-2xl">
-            {activePost.title}
-          </h1>
+          {isEditingPost ? (
+            <form onSubmit={handleEditPostSubmit} className="mt-4 space-y-3">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="detail-edit-title" className="text-xs font-medium text-ink/90">
+                    Title
+                  </label>
+                  <span className="text-[11px] tabular-nums text-muted">
+                    {editTitle.length}/{MAX_TITLE_LENGTH}
+                  </span>
+                </div>
+                <input
+                  id="detail-edit-title"
+                  type="text"
+                  maxLength={MAX_TITLE_LENGTH}
+                  value={editTitle}
+                  onChange={(event) => setEditTitle(event.target.value)}
+                  disabled={isSubmittingEdit}
+                  className="w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-highlight focus:outline-none focus:ring-2 focus:ring-highlight/20 disabled:opacity-60"
+                />
+              </div>
 
-          <div className="mt-4 whitespace-pre-wrap break-words text-sm leading-7 text-ink/90 sm:text-[15px]">
-            {activePost.content}
-          </div>
+              <div>
+                <label
+                  htmlFor="detail-edit-content"
+                  className="mb-1.5 block text-xs font-medium text-ink/90"
+                >
+                  Body
+                </label>
+                <textarea
+                  id="detail-edit-content"
+                  rows={7}
+                  value={editContent}
+                  onChange={(event) => setEditContent(event.target.value)}
+                  disabled={isSubmittingEdit}
+                  className="w-full resize-y rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink focus:border-highlight focus:outline-none focus:ring-2 focus:ring-highlight/20 disabled:opacity-60"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={isSubmittingEdit || !editTitle.trim() || !editContent.trim()}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSubmittingEdit && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Save changes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditingPost(false);
+                    setActionError(null);
+                  }}
+                  disabled={isSubmittingEdit}
+                  className="cursor-pointer rounded-full border border-border px-4 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-ink disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <h1 className="mt-4 text-xl font-bold leading-snug text-ink sm:text-2xl">
+                {activePost.title}
+              </h1>
+
+              <div className="mt-4 whitespace-pre-wrap break-words text-sm leading-7 text-ink/90 sm:text-[15px]">
+                {activePost.content}
+              </div>
+            </>
+          )}
 
           {/* Expandable AI TL;DR Summary */}
           {isSummaryOpen && (
@@ -654,6 +809,7 @@ function PostDetailContent() {
                     key={comment.id}
                     comment={comment}
                     postId={numericPostId}
+                    highlightedCommentId={highlightedCommentId}
                     onReplyAdded={handleReplyAdded}
                     onCommentUpdated={handleCommentUpdated}
                     onCommentDeleted={handleCommentDeleted}
