@@ -39,6 +39,7 @@ function CommentNode({
   comment,
   postId,
   depth = 0,
+  highlightedCommentId = null,
   onReplyAdded,
   onCommentUpdated,
   onCommentDeleted,
@@ -151,13 +152,20 @@ function CommentNode({
     }
   };
 
+  const isHighlighted = String(highlightedCommentId) === String(comment.id);
+
   return (
     <div
       className={`${indentClass} ${
         depth > 0 ? 'border-l border-border transition-colors hover:border-highlight/40' : ''
       }`}
     >
-      <article className="py-2.5">
+      <article
+        id={`comment-${comment.id}`}
+        className={`scroll-mt-24 rounded-lg py-2.5 transition-all duration-300 ${
+          isHighlighted ? 'bg-highlight/10 px-2 ring-1 ring-highlight/60' : ''
+        }`}
+      >
         {/* Comment Header */}
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <button
@@ -370,6 +378,7 @@ function CommentNode({
                     comment={reply}
                     postId={postId}
                     depth={depth + 1}
+                    highlightedCommentId={highlightedCommentId}
                     onReplyAdded={onReplyAdded}
                     onCommentUpdated={onCommentUpdated}
                     onCommentDeleted={onCommentDeleted}
