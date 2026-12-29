@@ -1,5 +1,5 @@
 from pydantic import BaseModel,ConfigDict
-from app.schemas.user import UserResponseSchema
+from app.schemas.user import PublicUserSchema
 from datetime import datetime
 
 class PostCreateSchema(BaseModel):
@@ -13,7 +13,7 @@ class PostResponseSchema(BaseModel):
     content:str
     score:int
     user_id:int
-    author:UserResponseSchema
+    author:PublicUserSchema
     created_at:datetime
     updated_at:datetime
     model_config=ConfigDict(from_attributes=True)
