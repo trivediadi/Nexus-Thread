@@ -6,13 +6,26 @@ from sqlalchemy.orm import selectinload
 from app.models.comment import CommentModel
 from app.models.post import PostModel
 from app.models.user import UserModel
-from app.schemas.comment import CommentUpdateSchema,CommentCreateSchema,CommentResponseSchema
+from app.schemas.comment import CommentUpdateSchema,CommentCreateSchema,CommentResponseSchema,UserCommentResponseSchema
 from app.models.vote import CommentVoteModel
 from app.schemas.vote import VoteCreateSchema
 from app.core.database import get_db
 from app.api import deps
 
 comment_routes=APIRouter(prefix="/posts/{post_id}/comments",tags=["Comments"])
+user_comment_route=APIRouter(prefix="/comments",tags=["Comments"])
+
+
+
+@user_comment_route.get("/user/{user_id}",response_model=list[UserCommentResponseSchema],status_code=status.HTTP_200_OK)
+async def profile_user_comment(user_id:int,skip:int=0,limit:int=20,db:AsyncSession=Depends(get_db)):
+    user_res=await db.execute(select(UserModel).where(UserModel.user_id==user_id,UserModel.is_active_is_(True)))
+    if not user_res.scalar_one_or_none():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="User not found")
+    result=await db.execute(select(CommentModel).options(selectinload(CommentModel.post)).where(CommentModel.user_id==user_id).order_by(CommentModel.created_at.desc(),CommentModel.id.desc()).offset(skip).limit(limit))
+    return result.scalars().all()
+
+
 
 @comment_routes.post("",response_model=CommentResponseSchema,status_code=status.HTTP_201_CREATED)
 async def create(post_id:int,body:CommentCreateSchema,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
