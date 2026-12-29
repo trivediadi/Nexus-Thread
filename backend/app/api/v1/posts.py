@@ -8,7 +8,7 @@ from typing import Literal
 from app.api import deps
 from app.models.user import UserModel
 from app.models.post import PostModel
-from app.schemas.post import PostCreateSchema,PostResponseSchema,PostSummaryResponse
+from app.schemas.post import PostCreateSchema,PostResponseSchema,PostSummaryResponse,VotedPostResponseSchema
 from app.models.vote import PostVoteModel
 from app.schemas.vote import VoteCreateSchema
 from app.core.database import get_db,LocalSession
@@ -35,6 +35,53 @@ async def create(body:PostCreateSchema,background_tasks:BackgroundTasks,db:Async
     )
 
     return created_post
+
+@post_routes.get(
+    "/me/votes",
+    response_model=list[VotedPostResponseSchema],
+    status_code=status.HTTP_200_OK,
+)
+async def get_my_votes(
+    direction: Literal["up", "down"] | None = None,
+    skip: int = 0,
+    limit: int = 20,
+    db: AsyncSession = Depends(get_db),
+    user: UserModel = Depends(deps.is_authenticate),
+):
+    query = (
+        select(PostModel, PostVoteModel.dir)
+        .join(PostVoteModel, PostVoteModel.post_id == PostModel.id)
+        .options(selectinload(PostModel.author))
+        .where(PostVoteModel.user_id == user.id)
+    )
+
+    if direction == "up":
+        query = query.where(PostVoteModel.dir == 1)
+    elif direction == "down":
+        query = query.where(PostVoteModel.dir == -1)
+
+    query = (
+        query.order_by(PostModel.created_at.desc(), PostModel.id.desc())
+        .offset(skip)
+        .limit(limit)
+    )
+    rows = (await db.execute(query)).all()
+
+    return [
+        VotedPostResponseSchema(
+            id=post.id,
+            title=post.title,
+            content=post.content,
+            score=post.score,
+            user_id=post.user_id,
+            author=post.author,
+            created_at=post.created_at,
+            updated_at=post.updated_at,
+            user_vote=vote_dir,
+        )
+        for post, vote_dir in rows
+    ]
+
 
 @post_routes.get("/{username}/submitted",response_model=list[PostResponseSchema],status_code=status.HTTP_200_OK)
 async def get_user_submitted_posts(username:str,db:AsyncSession=Depends(get_db)):
