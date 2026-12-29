@@ -57,3 +57,16 @@ export async function voteComment(postId, commentId, dir) {
   const { data } = await apiClient.post(`/posts/${postId}/comments/${commentId}/vote`, { dir });
   return data;
 }
+
+/**
+ * Fetch public comments authored by a specific user (no authentication required).
+ * GET /comments/user/{user_id}?skip=0&limit=20
+ * Returns (UserCommentResponseSchema[]):
+ *  { id, content, score, post_id, parent_id, created_at, updated_at, post: { id, title } }
+ */
+export async function getUserComments(userId, { skip = 0, limit = 20 } = {}) {
+  const { data } = await apiClient.get(`/comments/user/${userId}`, {
+    params: { skip, limit },
+  });
+  return data;
+}
