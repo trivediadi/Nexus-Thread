@@ -1,13 +1,14 @@
 from fastapi import APIRouter,Depends,status,HTTPException
 from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select,or_
+from sqlalchemy import select,or_,func
 from sqlalchemy.orm import selectinload
 from typing import Literal
 
 from app.api import deps
 from app.models.user import UserModel
 from app.models.post import PostModel
+from app.models.comment import CommentModel
 from app.schemas.post import PostCreateSchema,PostResponseSchema,PostSummaryResponse,VotedPostResponseSchema
 from app.models.vote import PostVoteModel
 from app.schemas.vote import VoteCreateSchema
@@ -15,6 +16,14 @@ from app.core.database import get_db,LocalSession
 from app.services.ai_service import generate_post_summary,index_post_embedding
 
 post_routes=APIRouter(prefix="/posts",tags=["Posts"])
+
+comment_count_subq=(select(func.count(CommentModel.id)).where(CommentModel.post_id==PostModel.id).correlate(PostModel).scalar_subquery().label("comment_count"))
+def _attach_comment_counts(rows):
+    posts=[]
+    for post,count in rows:
+        post.comment_count=count or 0
+        posts.append(post)
+    return posts
 
 @post_routes.post("/create",response_model=PostResponseSchema,status_code=status.HTTP_201_CREATED)
 async def create(body:PostCreateSchema,background_tasks:BackgroundTasks,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
@@ -49,7 +58,7 @@ async def get_my_votes(
     user: UserModel = Depends(deps.is_authenticate),
 ):
     query = (
-        select(PostModel, PostVoteModel.dir)
+        select(PostModel, PostVoteModel.dir,comment_count_subq)
         .join(PostVoteModel, PostVoteModel.post_id == PostModel.id)
         .options(selectinload(PostModel.author))
         .where(PostVoteModel.user_id == user.id)
@@ -77,9 +86,12 @@ async def get_my_votes(
             author=post.author,
             created_at=post.created_at,
             updated_at=post.updated_at,
+            tldr=post.tldr,
+            ai_tags=post.ai_tags,
+            comment_count=count or 0,
             user_vote=vote_dir,
         )
-        for post, vote_dir in rows
+        for post, vote_dir,count in rows
     ]
 
 
@@ -89,15 +101,14 @@ async def get_user_submitted_posts(username:str,db:AsyncSession=Depends(get_db))
     target_user=user_results.scalar_one_or_none()
     if not target_user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="User not found")
-    query=(select(PostModel).options(selectinload(PostModel.author)).where(PostModel.user_id==target_user.id).order_by(PostModel.created_at.desc()))
+    query=(select(PostModel,comment_count_subq).options(selectinload(PostModel.author)).where(PostModel.user_id==target_user.id).order_by(PostModel.created_at.desc()))
     result=await db.execute(query)
-    posts=result.scalars().all()
-    return posts
+    return _attach_comment_counts(result.all())
 
 @post_routes.get("/",response_model=list[PostResponseSchema],status_code=status.HTTP_200_OK)
 async def get_all_posts(db:AsyncSession=Depends(get_db),skip:int=0,limit:int=20,sort_by:Literal["new","top","hot"]="new",search:str|None= None,user_id:int|None=None):
     query=(
-        select(PostModel).options(selectinload(PostModel.author))
+        select(PostModel,comment_count_subq).options(selectinload(PostModel.author))
     )
     if user_id is not None:
         query=query.where(PostModel.user_id==user_id)
@@ -113,22 +124,53 @@ async def get_all_posts(db:AsyncSession=Depends(get_db),skip:int=0,limit:int=20,
         query = query.order_by(PostModel.created_at.desc())
     query=query.offset(skip).limit(limit)
     result= await db.execute(query)
-    return result.scalars().all()
+    return _attach_comment_counts(result.all())
+
+
+@post_routes.get("/{post_id}",response_model=PostResponseSchema,status_code=status.HTTP_200_OK)
+async def get_post_by_id(post_id:int,db:AsyncSession=Depends(get_db)):
+    result=await db.execute(select(PostModel,comment_count_subq).options(selectinload(PostModel.author)).where(PostModel.id==post_id))
+    row=result.one_or_none()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post not found")
+    post,count=row
+    post.comment_count=count or 0
+    return post
+
+
 
 @post_routes.patch("/{post_id}",response_model=PostResponseSchema,status_code=status.HTTP_200_OK)
-async def update_post(post_id:int,body:PostCreateSchema,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
-    query=select(PostModel).options(selectinload(PostModel.author)).where(PostModel.id==post_id)
+async def update_post(post_id:int,body:PostCreateSchema,background_tasks:BackgroundTasks,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
+    query=select(PostModel,comment_count_subq).options(selectinload(PostModel.author)).where(PostModel.id==post_id)
     result=await db.execute(query)
-    post=result.scalar_one_or_none()
-    if not post:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post not Found")
+    row=result.one_or_none()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post not found")
+    post,count =row
     if post.user_id!=user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,detail="Not authorized to edit this post")
+
+    content_changed=(post.title!=body.title or post.content!=body.content)
+    if content_changed:
+        post.tldr=None
+        post.ai_tags=None
+        post.embedding=None
     post.title=body.title
     post.content=body.content
+ 
     await db.commit()
-    await db.refresh(post,attribute_names=["title","content","updated_at"])
+    await db.refresh(post,attribute_names=["title","content","updated_at","tldr","ai_tags"])
+    post.comment_count=count or 0
+    if content_changed:
+        background_tasks.add_task(
+            index_post_embedding,
+            post_id=post.id,
+            title=post.title,
+            content=post.content,
+            session_factory=LocalSession,
+        )
     return post
+
 
 @post_routes.delete("/{post_id}",status_code=status.HTTP_200_OK)
 async def delete_post(post_id:int,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
