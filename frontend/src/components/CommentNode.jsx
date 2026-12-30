@@ -43,6 +43,7 @@ function CommentNode({
   onReplyAdded,
   onCommentUpdated,
   onCommentDeleted,
+  onCommentScoreChange,
 }) {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
@@ -271,6 +272,7 @@ function CommentNode({
                   compact
                   score={comment.score}
                   onVote={(dir) => voteComment(postId, comment.id, dir)}
+                  onScoreChange={(newScore) => onCommentScoreChange?.(comment.id, newScore)}
                   onError={setActionError}
                 />
 
@@ -351,6 +353,7 @@ function CommentNode({
                     onReplyAdded={onReplyAdded}
                     onCommentUpdated={onCommentUpdated}
                     onCommentDeleted={onCommentDeleted}
+                    onCommentScoreChange={onCommentScoreChange}
                   />
                 ))}
               </div>
