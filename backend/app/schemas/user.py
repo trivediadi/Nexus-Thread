@@ -57,20 +57,29 @@ class UserResponseSchema(BaseModel):
 
     model_config=ConfigDict(from_attributes=True)
 
+class UserUpdateSchema(BaseModel):
+    name:str =Field(...,min_length=1,max_length=100)
+    model_config=ConfigDict(str_strip_whitespace=True,extra="forbid")
+
 class LoginSchema(BaseModel):
     username:str
     password:str
+
 class TokenSchema(BaseModel):
     access_token:str
     token_type:str="bearer"
+
 class ForgotPasswordSchema(BaseModel):
     email:EmailStr
+
 class ResetPasswordSchema(BaseModel):
     token:str=Field(min_length=1)
     new_password:StrongPassword
+
 class ChangePasswordSchema(BaseModel):
     current_password:str=Field(min_length=1)
     new_password:StrongPassword
+
 class MessageResponseSchema(BaseModel):
     message:str
     
