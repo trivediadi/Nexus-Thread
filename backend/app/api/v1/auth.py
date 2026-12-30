@@ -13,6 +13,7 @@ from app.models.password_reset_token import PasswordResetToken
 from app.services.email_service import send_password_reset_email
 from app.schemas.user import(
     UserSchema,
+    UserUpdateSchema,
     LoginSchema,
     UserResponseSchema,
     PublicUserSchema,
@@ -74,10 +75,17 @@ async def login(body:LoginSchema,db:AsyncSession=Depends(get_db)):
 async def is_auth(current_user:UserModel=Depends(deps.is_authenticate)):
     return current_user
 
+@user_routes.patch("/me",response_model=UserResponseSchema,status_code=status.HTTP_200_OK)
+async def update_username(body:UserUpdateSchema,user:UserModel=Depends(deps.is_authenticate),db:AsyncSession=Depends(get_db)):
+    if user.name!=body.name:
+        user.name=body.name
+        await db.commit()
+        await db.refresh(user)
+    return user
+    
 
 
 @user_routes.get("/{user_id}",response_model=PublicUserSchema,status_code=status.HTTP_200_OK)
-
 async def get_public_profile(user_id:int,db:AsyncSession=Depends(get_db),):
     result=await db.execute(select(UserModel).where(UserModel.id==user_id,UserModel.is_active.is_(True)))
     user=result.scalar_one_or_none()
