@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Mail, Waypoints } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Mail } from 'lucide-react';
 import { forgotPassword } from '../api/auth';
 import { getApiErrorMessage } from '../api/client';
+import BrandLogo from '../components/BrandLogo';
 
 function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -44,9 +45,9 @@ function ForgotPasswordPage() {
         <div className="border-b border-border px-6 pt-6 pb-5 text-center">
           <Link
             to="/"
-            className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-highlight text-white shadow-sm shadow-accent/30"
+            className="mx-auto inline-flex rounded-xl focus:outline-none focus:ring-2 focus:ring-highlight/30"
           >
-            <Waypoints className="h-5 w-5" aria-hidden="true" />
+            <BrandLogo size="lg" />
           </Link>
           <h1 className="mt-3 text-xl font-semibold tracking-tight text-ink">
             Reset your password
