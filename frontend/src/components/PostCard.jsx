@@ -13,6 +13,7 @@ import {
 import { deletePost, summarizePost, updatePost, votePost } from '../api/posts';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { getPreferences, usePreferences } from '../utils/preferences';
 import VoteButton from './VoteButton';
 import ActionMenu from './ActionMenu';
 import ConfirmDeleteModal from './ConfirmDeleteModal';
@@ -33,16 +34,35 @@ function formatRelativeTime(isoDate) {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function formatCommentLabel(count) {
+  if (typeof count !== 'number') return 'Comments';
+  if (count === 1) return '1 comment';
+  return `${count} comments`;
+}
+
+function getCachedSummaryFromPost(post) {
+  if (!post?.tldr) return null;
+  return {
+    text: post.tldr,
+    tags: Array.isArray(post.ai_tags) ? post.ai_tags : [],
+    cached: true,
+  };
+}
+
 function PostCard({
   post,
+  density,
   initialUserVote = 0,
   onScoreChange,
   onPostUpdated,
   onPostDeleted,
 }) {
   const { user, isAuthenticated } = useAuth();
+  const preferences = usePreferences();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const isCompact = (density ?? preferences.feedDensity) === 'compact';
 
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState(null);
@@ -56,8 +76,11 @@ function PostCard({
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
 
-  const [summary, setSummary] = useState(null);
-  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
+  // Initialize from cached post.tldr/ai_tags with zero extra API calls
+  const [summary, setSummary] = useState(() => getCachedSummaryFromPost(post));
+  const [isSummaryOpen, setIsSummaryOpen] = useState(() =>
+    Boolean(getPreferences().autoExpandTldr && post?.tldr)
+  );
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState(null);
 
@@ -121,6 +144,16 @@ function PostCard({
         title: trimmedTitle,
         content: trimmedContent,
       });
+
+      // Clear stale local summary when backend cleared tldr on content/title change
+      setSummaryError(null);
+      if (updated?.tldr) {
+        setSummary(getCachedSummaryFromPost(updated));
+      } else {
+        setSummary(null);
+        setIsSummaryOpen(false);
+      }
+
       setIsEditing(false);
       if (onPostUpdated) {
         onPostUpdated(updated);
@@ -149,14 +182,14 @@ function PostCard({
   };
 
   const handleSummarize = async () => {
-    if (!isAuthenticated) {
-      navigate('/auth', { state: { from: `${location.pathname}${location.search}` } });
+    // Cached summary can be toggled immediately with zero network requests
+    if (summary) {
+      setIsSummaryOpen((prev) => !prev);
       return;
     }
 
-    // If summary already fetched, toggle visibility without calling the API again
-    if (summary) {
-      setIsSummaryOpen((prev) => !prev);
+    if (!isAuthenticated) {
+      navigate('/auth', { state: { from: `${location.pathname}${location.search}` } });
       return;
     }
 
@@ -166,11 +199,19 @@ function PostCard({
 
     try {
       const data = await summarizePost(post.id);
-      setSummary({
+      const nextSummary = {
         text: data?.tldr ?? '',
         tags: Array.isArray(data?.ai_tags) ? data.ai_tags : [],
         cached: Boolean(data?.cached),
-      });
+      };
+      setSummary(nextSummary);
+      if (onPostUpdated && nextSummary.text) {
+        onPostUpdated({
+          ...post,
+          tldr: nextSummary.text,
+          ai_tags: nextSummary.tags,
+        });
+      }
     } catch (error) {
       setSummaryError(getApiErrorMessage(error, 'Failed to generate AI summary.'));
     } finally {
@@ -178,16 +219,28 @@ function PostCard({
     }
   };
 
+  const postForLink = summary?.text
+    ? { ...post, tldr: summary.text, ai_tags: summary.tags }
+    : post;
+
   return (
-    <article className="group rounded-xl border border-border bg-surface p-4 transition-colors hover:border-highlight/35 sm:p-5">
+    <article
+      className={`group rounded-xl border border-border bg-surface transition-colors hover:border-highlight/35 ${
+        isCompact ? 'p-3 sm:px-4 sm:py-3' : 'p-4 sm:p-5'
+      }`}
+    >
       {/* Author, timestamp metadata & owner controls */}
       <header className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <Link
             to={`/user/${post.user_id}`}
-            className="flex items-center gap-2 rounded-full pr-1 transition-colors hover:text-highlight"
+            className="flex items-center gap-1.5 rounded-full pr-1 transition-colors hover:text-highlight"
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/20 text-[11px] font-semibold text-highlight ring-1 ring-highlight/25">
+            <span
+              className={`flex shrink-0 items-center justify-center rounded-full bg-accent/20 font-semibold text-highlight ring-1 ring-highlight/25 ${
+                isCompact ? 'h-5 w-5 text-[10px]' : 'h-6 w-6 text-[11px]'
+              }`}
+            >
               {authorInitial}
             </span>
             <span className="font-medium text-ink/90 hover:text-highlight">@{authorName}</span>
@@ -283,11 +336,23 @@ function PostCard({
           </div>
         </form>
       ) : (
-        <Link to={`/posts/${post.id}`} state={{ post }} className="mt-2.5 block focus:outline-none">
-          <h2 className="text-base font-semibold leading-snug text-ink transition-colors group-hover:text-highlight sm:text-lg">
+        <Link
+          to={`/posts/${post.id}`}
+          state={{ post: postForLink }}
+          className={`block focus:outline-none ${isCompact ? 'mt-1.5' : 'mt-2.5'}`}
+        >
+          <h2
+            className={`font-semibold leading-snug text-ink transition-colors group-hover:text-highlight ${
+              isCompact ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
+            }`}
+          >
             {post.title}
           </h2>
-          <p className="mt-1.5 line-clamp-3 whitespace-pre-line text-sm leading-relaxed text-muted">
+          <p
+            className={`whitespace-pre-line leading-relaxed text-muted ${
+              isCompact ? 'mt-1 line-clamp-1 text-xs' : 'mt-1.5 line-clamp-3 text-sm'
+            }`}
+          >
             {post.content}
           </p>
         </Link>
@@ -295,7 +360,11 @@ function PostCard({
 
       {/* Expandable inline AI Summary panel */}
       {isSummaryOpen && (
-        <div className="mt-3.5 rounded-xl border border-ai/35 bg-ai/10 p-3.5">
+        <div
+          className={`rounded-xl border border-ai/35 bg-ai/10 ${
+            isCompact ? 'mt-2.5 p-2.5' : 'mt-3.5 p-3.5'
+          }`}
+        >
           {isSummarizing ? (
             <div className="flex items-center gap-2 text-xs font-medium text-ai">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -319,7 +388,7 @@ function PostCard({
               </button>
             </div>
           ) : summary ? (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ai">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
@@ -327,7 +396,9 @@ function PostCard({
                 </span>
               </div>
 
-              <p className="text-sm leading-relaxed text-ink/95">{summary.text}</p>
+              <p className={`leading-relaxed text-ink/95 ${isCompact ? 'text-xs' : 'text-sm'}`}>
+                {summary.text}
+              </p>
 
               {summary.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -346,7 +417,7 @@ function PostCard({
         </div>
       )}
 
-      {/* Action feedback (vote / share / edit / delete errors) */}
+      {/* Action feedback (vote / share / edit errors) */}
       {actionError && (
         <p className="mt-2.5 flex items-center gap-1.5 text-xs text-rose-300" role="alert">
           <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
@@ -355,8 +426,9 @@ function PostCard({
       )}
 
       {/* Compact pill action bar */}
-      <footer className="mt-4 flex flex-wrap items-center gap-2">
+      <footer className={`flex flex-wrap items-center gap-2 ${isCompact ? 'mt-2.5' : 'mt-4'}`}>
         <VoteButton
+          compact={isCompact}
           score={post.score}
           initialUserVote={initialUserVote}
           onVote={(dir) => votePost(post.id, dir)}
@@ -368,19 +440,21 @@ function PostCard({
 
         <Link
           to={`/posts/${post.id}#comments`}
-          state={{ post }}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-ink"
+          state={{ post: postForLink }}
+          className={`inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas text-xs font-medium text-muted transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-ink ${
+            isCompact ? 'px-2.5 py-1' : 'px-3 py-1.5'
+          }`}
         >
           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
-            {typeof post.comment_count === 'number' ? post.comment_count : 'Comments'}
-          </span>
+          <span className="tabular-nums">{formatCommentLabel(post.comment_count)}</span>
         </Link>
 
         <button
           type="button"
           onClick={handleShare}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-canvas px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-ink"
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-canvas text-xs font-medium text-muted transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-ink ${
+            isCompact ? 'px-2.5 py-1' : 'px-3 py-1.5'
+          }`}
         >
           {copied ? (
             <>
@@ -400,7 +474,9 @@ function PostCard({
           onClick={handleSummarize}
           disabled={isSummarizing}
           aria-expanded={isSummaryOpen}
-          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
+            isCompact ? 'px-2.5 py-1' : 'px-3 py-1.5'
+          } ${
             isSummaryOpen && summary
               ? 'border-ai/50 bg-ai/20 text-ai'
               : 'border-ai/35 bg-ai/10 text-ai hover:border-ai/60 hover:bg-ai/20'
