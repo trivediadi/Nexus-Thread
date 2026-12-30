@@ -10,10 +10,10 @@ import {
   Settings,
   Sparkles,
   User,
-  Waypoints,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import BrandLogo from './BrandLogo';
 
 function SearchBar({ initialQuery, onSubmitQuery }) {
   const [query, setQuery] = useState(initialQuery);
@@ -138,13 +138,7 @@ function Navbar({ onToggleMobileMenu, onCreateClick }) {
             to="/"
             className="flex items-center gap-2.5 rounded-lg py-1 pr-1 focus:outline-none focus:ring-2 focus:ring-highlight/30"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-accent to-highlight text-white shadow-sm shadow-accent/30">
-              <Waypoints className="h-4.5 w-4.5" aria-hidden="true" />
-            </span>
-            <span className="hidden text-base font-semibold tracking-tight sm:inline">
-              <span className="text-ink">Nexus</span>{' '}
-              <span className="text-highlight">Thread</span>
-            </span>
+            <BrandLogo showText size="md" />
           </Link>
         </div>
 
