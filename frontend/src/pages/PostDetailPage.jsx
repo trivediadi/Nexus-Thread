@@ -4,11 +4,14 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  Clock,
+  History,
   Loader2,
   MessageSquare,
   RefreshCw,
   Share2,
   Sparkles,
+  TrendingUp,
 } from 'lucide-react';
 import { deletePost, getPostById, summarizePost, updatePost, votePost } from '../api/posts';
 import { createComment, getComments } from '../api/comments';
@@ -21,6 +24,14 @@ import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { recordRecentPost } from '../components/RecentPostsSidebar';
 
 const MAX_TITLE_LENGTH = 255;
+
+const COMMENT_SORT_OPTIONS = [
+  { key: 'new', label: 'Latest', icon: Clock },
+  { key: 'top', label: 'Top', icon: TrendingUp },
+  { key: 'old', label: 'Oldest', icon: History },
+];
+
+const getCommentTime = (item) => new Date(item.created_at).getTime() || 0;
 
 function formatRelativeTime(isoDate) {
   if (!isoDate) return '';
@@ -74,6 +85,21 @@ function updateCommentInTree(comments, targetId, updatedComment) {
       return {
         ...item,
         replies: updateCommentInTree(item.replies, targetId, updatedComment),
+      };
+    }
+    return item;
+  });
+}
+
+function updateCommentScoreInTree(comments, targetId, newScore) {
+  return comments.map((item) => {
+    if (item.id === targetId) {
+      return { ...item, score: newScore };
+    }
+    if (Array.isArray(item.replies) && item.replies.length > 0) {
+      return {
+        ...item,
+        replies: updateCommentScoreInTree(item.replies, targetId, newScore),
       };
     }
     return item;
@@ -141,6 +167,7 @@ function PostDetailContent() {
   const [newCommentText, setNewCommentText] = useState('');
   const [commentError, setCommentError] = useState(null);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [commentSort, setCommentSort] = useState('new');
 
   const postKey = `${id}:${retryCount}`;
   const activePost =
@@ -159,6 +186,18 @@ function PostDetailContent() {
   );
   const commentsError = isCommentsLoading ? null : commentsState.error;
   const totalCommentCount = useMemo(() => countAllComments(comments), [comments]);
+  const sortedComments = useMemo(() => {
+    const copy = [...comments];
+    if (commentSort === 'top') {
+      return copy.sort(
+        (a, b) => b.score - a.score || getCommentTime(b) - getCommentTime(a) || b.id - a.id
+      );
+    }
+    if (commentSort === 'old') {
+      return copy.sort((a, b) => getCommentTime(a) - getCommentTime(b) || a.id - b.id);
+    }
+    return copy.sort((a, b) => getCommentTime(b) - getCommentTime(a) || b.id - a.id);
+  }, [comments, commentSort]);
 
   // Load post if not provided via router state
   useEffect(() => {
@@ -398,6 +437,13 @@ function PostDetailContent() {
     setCommentsState((prev) => ({
       ...prev,
       comments: removeCommentFromTree(prev.comments, commentId),
+    }));
+  };
+
+  const handleCommentScoreChange = (commentId, newScore) => {
+    setCommentsState((prev) => ({
+      ...prev,
+      comments: updateCommentScoreInTree(prev.comments, commentId, newScore),
     }));
   };
 
@@ -680,7 +726,7 @@ function PostDetailContent() {
           id="comments"
           className="rounded-xl border border-border bg-surface p-5 sm:p-6"
         >
-          <div className="flex items-center justify-between border-b border-border pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-ink sm:text-base">
               <MessageSquare className="h-4 w-4 text-highlight" aria-hidden="true" />
               Discussion
@@ -690,6 +736,30 @@ function PostDetailContent() {
                 </span>
               )}
             </h2>
+
+            <div
+              role="group"
+              aria-label="Sort comments"
+              className="flex items-center gap-1 rounded-full border border-border bg-canvas p-1"
+            >
+              {COMMENT_SORT_OPTIONS.map(({ key, label, icon: Icon }) => {
+                const isActive = commentSort === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setCommentSort(key)}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                      isActive ? 'bg-elevated text-highlight' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Top-level Comment Composer */}
@@ -771,9 +841,9 @@ function PostDetailContent() {
               </p>
             )}
 
-            {!isCommentsLoading && !commentsError && comments.length > 0 && (
+            {!isCommentsLoading && !commentsError && sortedComments.length > 0 && (
               <div className="divide-y divide-border/50">
-                {comments.map((comment) => (
+                {sortedComments.map((comment) => (
                   <CommentNode
                     key={comment.id}
                     comment={comment}
@@ -782,6 +852,7 @@ function PostDetailContent() {
                     onReplyAdded={handleReplyAdded}
                     onCommentUpdated={handleCommentUpdated}
                     onCommentDeleted={handleCommentDeleted}
+                    onCommentScoreChange={handleCommentScoreChange}
                   />
                 ))}
               </div>
