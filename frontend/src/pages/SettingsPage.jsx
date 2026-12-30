@@ -13,7 +13,7 @@ import {
   SlidersHorizontal,
   User,
 } from 'lucide-react';
-import { changePassword } from '../api/auth';
+import { changePassword, updateMyProfile } from '../api/auth';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PasswordChecklist from '../components/PasswordChecklist';
@@ -265,8 +265,45 @@ function AccountTab({ user }) {
   );
 }
 
-function ProfileTab({ user }) {
+const MAX_DISPLAY_NAME_LENGTH = 100;
+
+function ProfileTab({ user, onUserUpdated }) {
+  const [name, setName] = useState(user?.name || '');
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState(null);
+
   const initial = (user?.name?.trim() || user?.username || 'U').charAt(0).toUpperCase();
+  const trimmedName = name.trim();
+  const currentSavedName = (user?.name || '').trim();
+  const isUnchanged = trimmedName === currentSavedName;
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setSuccess(null);
+
+    if (!trimmedName) {
+      setError('Display name cannot be empty.');
+      return;
+    }
+    if (trimmedName.length > MAX_DISPLAY_NAME_LENGTH) {
+      setError(`Display name must be ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`);
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const updatedUser = await updateMyProfile({ name: trimmedName });
+      setName(updatedUser?.name || trimmedName);
+      onUserUpdated?.(updatedUser);
+      setSuccess('Display name updated.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to update display name. Please try again.'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -276,24 +313,63 @@ function ProfileTab({ user }) {
           The name shown alongside your handle across Nexus Thread.
         </p>
 
-        <div className="mt-4 max-w-md space-y-2">
-          <input
-            type="text"
-            readOnly
-            disabled
-            value={user?.name || ''}
-            placeholder="No display name set"
-            aria-label="Display Name"
-            className="w-full cursor-not-allowed rounded-xl border border-border bg-canvas/70 px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 opacity-80"
-          />
-          <p className="text-xs text-muted">
-            Display-name editing will activate once{' '}
-            <code className="rounded bg-elevated px-1.5 py-0.5 text-[11px] text-ink/90">
-              PATCH /user/me
-            </code>{' '}
-            is added to the backend.
-          </p>
-        </div>
+        <form onSubmit={handleSubmit} noValidate className="mt-4 max-w-md space-y-3">
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {success && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-highlight/35 bg-highlight/10 px-3.5 py-2.5 text-xs text-ink"
+            >
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-highlight"
+                aria-hidden="true"
+              />
+              <span>{success}</span>
+            </div>
+          )}
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label htmlFor="settings-display-name" className="text-xs font-medium text-ink/90">
+                Display Name
+              </label>
+              <span className="text-[11px] tabular-nums text-muted">
+                {name.length}/{MAX_DISPLAY_NAME_LENGTH}
+              </span>
+            </div>
+            <input
+              id="settings-display-name"
+              type="text"
+              maxLength={MAX_DISPLAY_NAME_LENGTH}
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (success) setSuccess(null);
+              }}
+              placeholder="Enter your display name"
+              disabled={isSaving}
+              className="w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-highlight focus:outline-none focus:ring-2 focus:ring-highlight/20 disabled:opacity-60"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSaving || !trimmedName || isUnchanged}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover focus:outline-none focus:ring-2 focus:ring-highlight/40 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSaving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            <span>{isSaving ? 'Saving...' : 'Save'}</span>
+          </button>
+        </form>
       </section>
 
       <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
@@ -458,7 +534,7 @@ function PreferencesTab() {
 function SettingsPage() {
   const { tab } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
 
   if (!tab || !VALID_TABS.has(tab)) {
     return <Navigate to="/settings/account" replace />;
@@ -501,7 +577,9 @@ function SettingsPage() {
 
       {/* Active Tab Content */}
       {tab === 'account' && <AccountTab user={user} />}
-      {tab === 'profile' && <ProfileTab user={user} />}
+      {tab === 'profile' && (
+        <ProfileTab key={user?.id} user={user} onUserUpdated={updateUser} />
+      )}
       {tab === 'preferences' && <PreferencesTab />}
     </div>
   );
