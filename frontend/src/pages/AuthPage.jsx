@@ -8,11 +8,11 @@ import {
   Lock,
   Mail,
   User,
-  Waypoints,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { USERNAME_PATTERN, validatePassword } from '../utils/passwordRules';
 import PasswordChecklist from '../components/PasswordChecklist';
+import BrandLogo from '../components/BrandLogo';
 
 function AuthPage() {
   const { isAuthenticated, isLoading, login, register, clearAuthError } = useAuth();
@@ -115,9 +115,9 @@ function AuthPage() {
         <div className="border-b border-border px-6 pt-6 pb-5 text-center">
           <Link
             to="/"
-            className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-highlight text-white shadow-sm shadow-accent/30"
+            className="mx-auto inline-flex rounded-xl focus:outline-none focus:ring-2 focus:ring-highlight/30"
           >
-            <Waypoints className="h-5 w-5" aria-hidden="true" />
+            <BrandLogo size="lg" />
           </Link>
           <h1 className="mt-3 text-xl font-semibold tracking-tight text-ink">
             {mode === 'login' ? 'Welcome back' : 'Create your account'}
