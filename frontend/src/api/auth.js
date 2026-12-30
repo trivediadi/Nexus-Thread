@@ -92,3 +92,16 @@ export async function getPublicProfile(userId) {
   const { data } = await apiClient.get(`/user/${userId}`);
   return data;
 }
+
+/**
+ * Update the authenticated user's profile (display name).
+ * PATCH /user/me
+ * Body (UserUpdateSchema): { name: string } (1..100 chars, trimmed)
+ * Returns (UserResponseSchema)
+ */
+export async function updateMyProfile({ name }) {
+  const { data } = await apiClient.patch('/user/me', {
+    name: name.trim(),
+  });
+  return data;
+}
