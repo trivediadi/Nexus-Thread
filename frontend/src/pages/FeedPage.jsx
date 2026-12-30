@@ -4,14 +4,17 @@ import {
   AlertCircle,
   Flame,
   Inbox,
+  Loader2,
   RefreshCw,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import { getPosts } from '../api/posts';
 import { getApiErrorMessage } from '../api/client';
-import { getPreferences } from '../utils/preferences';
+import { getPreferences, usePreferences } from '../utils/preferences';
 import PostCard from '../components/PostCard';
+
+const PAGE_SIZE = 20;
 
 const SORT_OPTIONS = [
   { key: 'new', label: 'Latest', icon: Sparkles },
@@ -20,6 +23,11 @@ const SORT_OPTIONS = [
 ];
 
 const VALID_SORTS = new Set(SORT_OPTIONS.map((option) => option.key));
+
+function appendUniqueById(existing, incoming) {
+  const seen = new Set(existing.map((item) => item.id));
+  return [...existing, ...incoming.filter((item) => !seen.has(item.id))];
+}
 
 function PostCardSkeleton() {
   return (
@@ -46,33 +54,45 @@ function PostCardSkeleton() {
 
 function FeedPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { feedDensity } = usePreferences();
   const [defaultSort] = useState(() => getPreferences().defaultSort);
   const rawSort = searchParams.get('sort_by') || defaultSort;
   const sortBy = VALID_SORTS.has(rawSort) ? rawSort : 'new';
+  const isCompact = feedDensity === 'compact';
 
   const [retryCount, setRetryCount] = useState(0);
   const [feedState, setFeedState] = useState({
     requestKey: null,
     posts: [],
     error: null,
+    hasMore: false,
+    isLoadingMore: false,
+    loadMoreError: null,
   });
 
   const currentKey = `${sortBy}:${retryCount}`;
   const isLoading = feedState.requestKey !== currentKey;
   const posts = isLoading ? [] : feedState.posts;
   const error = isLoading ? null : feedState.error;
+  const hasMore = isLoading ? false : feedState.hasMore;
+  const isLoadingMore = isLoading ? false : feedState.isLoadingMore;
+  const loadMoreError = isLoading ? null : feedState.loadMoreError;
 
   useEffect(() => {
     let isCancelled = false;
 
     const loadPosts = async () => {
       try {
-        const data = await getPosts({ sort_by: sortBy, skip: 0, limit: 20 });
+        const data = await getPosts({ sort_by: sortBy, skip: 0, limit: PAGE_SIZE });
+        const batch = Array.isArray(data) ? data : [];
         if (!isCancelled) {
           setFeedState({
             requestKey: currentKey,
-            posts: Array.isArray(data) ? data : [],
+            posts: batch,
             error: null,
+            hasMore: batch.length === PAGE_SIZE,
+            isLoadingMore: false,
+            loadMoreError: null,
           });
         }
       } catch (err) {
@@ -81,6 +101,9 @@ function FeedPage() {
             requestKey: currentKey,
             posts: [],
             error: getApiErrorMessage(err, 'Failed to load discussions.'),
+            hasMore: false,
+            isLoadingMore: false,
+            loadMoreError: null,
           });
         }
       }
@@ -92,6 +115,45 @@ function FeedPage() {
       isCancelled = true;
     };
   }, [sortBy, currentKey]);
+
+  const handleLoadMore = async () => {
+    if (isLoading || isLoadingMore || !hasMore) return;
+
+    const activeKey = currentKey;
+    const skip = feedState.posts.length;
+
+    setFeedState((prev) =>
+      prev.requestKey === activeKey
+        ? { ...prev, isLoadingMore: true, loadMoreError: null }
+        : prev
+    );
+
+    try {
+      const data = await getPosts({ sort_by: sortBy, skip, limit: PAGE_SIZE });
+      const batch = Array.isArray(data) ? data : [];
+      setFeedState((prev) =>
+        prev.requestKey === activeKey
+          ? {
+              ...prev,
+              posts: appendUniqueById(prev.posts, batch),
+              hasMore: batch.length === PAGE_SIZE,
+              isLoadingMore: false,
+              loadMoreError: null,
+            }
+          : prev
+      );
+    } catch (err) {
+      setFeedState((prev) =>
+        prev.requestKey === activeKey
+          ? {
+              ...prev,
+              isLoadingMore: false,
+              loadMoreError: getApiErrorMessage(err, 'Failed to load more discussions.'),
+            }
+          : prev
+      );
+    }
+  };
 
   const handleSortChange = (nextSort) => {
     setSearchParams({ sort_by: nextSort });
@@ -212,16 +274,43 @@ function FeedPage() {
 
       {/* Posts List */}
       {!isLoading && !error && posts.length > 0 && (
-        <div className="space-y-3">
-          {posts.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              onScoreChange={handleScoreChange}
-              onPostUpdated={handlePostUpdated}
-              onPostDeleted={handlePostDeleted}
-            />
-          ))}
+        <div className="space-y-4">
+          <div className={isCompact ? 'space-y-2' : 'space-y-3'}>
+            {posts.map((post) => (
+              <PostCard
+                key={post.id}
+                post={post}
+                density={feedDensity}
+                onScoreChange={handleScoreChange}
+                onPostUpdated={handlePostUpdated}
+                onPostDeleted={handlePostDeleted}
+              />
+            ))}
+          </div>
+
+          {loadMoreError && (
+            <p
+              className="flex items-center justify-center gap-1.5 text-xs text-rose-300"
+              role="alert"
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+              <span>{loadMoreError}</span>
+            </p>
+          )}
+
+          {hasMore && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={isLoadingMore}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-5 py-2 text-xs font-medium text-ink transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-highlight disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isLoadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{isLoadingMore ? 'Loading...' : 'Load more'}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
