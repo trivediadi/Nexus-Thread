@@ -35,9 +35,8 @@ export async function getUserSubmittedPosts(username) {
 
 /**
  * Fetch a single post by ID.
- * Note: The FastAPI backend does not currently expose GET /posts/{post_id}
- * (only PATCH and DELETE exist on that path), so we look up the post from
- * GET /posts/ to avoid triggering 405 Method Not Allowed errors.
+ * GET /posts/{post_id}
+ * Returns: PostResponseSchema
  */
 export async function getPostById(postId) {
   const numericId = Number(postId);
@@ -45,14 +44,8 @@ export async function getPostById(postId) {
     throw new Error('Invalid post ID.');
   }
 
-  const posts = await getPosts({ limit: 100, skip: 0, sort_by: 'new' });
-  const match = posts.find((item) => item.id === numericId);
-  if (!match) {
-    const error = new Error('Post not found.');
-    error.response = { status: 404, data: { detail: 'Post not found' } };
-    throw error;
-  }
-  return match;
+  const { data } = await apiClient.get(`/posts/${numericId}`);
+  return data;
 }
 
 /**
