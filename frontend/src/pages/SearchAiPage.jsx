@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { searchAI } from '../api/search';
 import { getApiErrorMessage } from '../api/client';
+import { usePreferences } from '../utils/preferences';
 import PostCard from '../components/PostCard';
 
 function getHostname(url) {
@@ -24,6 +25,8 @@ function getHostname(url) {
 
 function SearchAiContent({ rawQuery }) {
   const navigate = useNavigate();
+  const { feedDensity } = usePreferences();
+  const isCompact = feedDensity === 'compact';
 
   const [localInput, setLocalInput] = useState(rawQuery);
   const [retryCount, setRetryCount] = useState(0);
@@ -276,11 +279,12 @@ function SearchAiContent({ rawQuery }) {
                   {recommendedPosts.length}
                 </span>
               </h3>
-              <div className="space-y-3">
+              <div className={isCompact ? 'space-y-2' : 'space-y-3'}>
                 {recommendedPosts.map((post) => (
                   <PostCard
                     key={post.id}
                     post={post}
+                    density={feedDensity}
                     onScoreChange={handleScoreChange}
                     onPostUpdated={handlePostUpdated}
                     onPostDeleted={handlePostDeleted}
