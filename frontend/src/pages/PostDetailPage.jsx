@@ -17,6 +17,7 @@ import { deletePost, getPostById, summarizePost, updatePost, votePost } from '..
 import { createComment, getComments } from '../api/comments';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { getPreferences } from '../utils/preferences';
 import VoteButton from '../components/VoteButton';
 import CommentNode from '../components/CommentNode';
 import ActionMenu from '../components/ActionMenu';
@@ -32,6 +33,21 @@ const COMMENT_SORT_OPTIONS = [
 ];
 
 const getCommentTime = (item) => new Date(item.created_at).getTime() || 0;
+
+function formatCommentLabel(count) {
+  if (typeof count !== 'number') return 'Comments';
+  if (count === 1) return '1 comment';
+  return `${count} comments`;
+}
+
+function getCachedSummaryFromPost(post) {
+  if (!post?.tldr) return null;
+  return {
+    text: post.tldr,
+    tags: Array.isArray(post.ai_tags) ? post.ai_tags : [],
+    cached: true,
+  };
+}
 
 function formatRelativeTime(isoDate) {
   if (!isoDate) return '';
@@ -148,10 +164,11 @@ function PostDetailContent() {
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState(null);
 
-  const [summary, setSummary] = useState(null);
-  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
+  const [fetchedSummary, setFetchedSummary] = useState(null);
+  const [summaryOpenOverride, setSummaryOpenOverride] = useState(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState(null);
+  const [autoExpandEnabled] = useState(() => getPreferences().autoExpandTldr);
 
   const [isEditingPost, setIsEditingPost] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -186,6 +203,15 @@ function PostDetailContent() {
   );
   const commentsError = isCommentsLoading ? null : commentsState.error;
   const totalCommentCount = useMemo(() => countAllComments(comments), [comments]);
+  const liveCommentCount = isCommentsLoading
+    ? activePost?.comment_count
+    : totalCommentCount;
+
+  const summary = fetchedSummary ?? getCachedSummaryFromPost(activePost);
+  const isSummaryOpen =
+    summaryOpenOverride !== null
+      ? summaryOpenOverride
+      : Boolean(autoExpandEnabled && summary);
   const sortedComments = useMemo(() => {
     const copy = [...comments];
     if (commentSort === 'top') {
@@ -258,12 +284,14 @@ function PostDetailContent() {
     };
   }, [id, postKey]);
 
-  // Record viewed post in localStorage-backed Recent Posts sidebar
+  // Record viewed post in localStorage-backed Recent Posts sidebar with latest comment count
   useEffect(() => {
-    if (activePost) {
-      recordRecentPost(activePost);
-    }
-  }, [activePost]);
+    if (!activePost) return;
+    recordRecentPost({
+      ...activePost,
+      comment_count: liveCommentCount,
+    });
+  }, [activePost, liveCommentCount]);
 
   // Scroll smoothly to ?comment=<id> and apply a brief highlight ring
   useEffect(() => {
@@ -304,27 +332,29 @@ function PostDetailContent() {
   };
 
   const handleSummarize = async () => {
+    // Cached summary can be toggled immediately with zero network requests
+    if (summary) {
+      setSummaryOpenOverride(!isSummaryOpen);
+      return;
+    }
+
     if (!isAuthenticated) {
       navigate('/auth', { state: { from: `${location.pathname}${location.search}` } });
       return;
     }
 
-    if (summary) {
-      setIsSummaryOpen((prev) => !prev);
-      return;
-    }
-
     setIsSummarizing(true);
     setSummaryError(null);
-    setIsSummaryOpen(true);
+    setSummaryOpenOverride(true);
 
     try {
       const data = await summarizePost(numericPostId);
-      setSummary({
+      const nextSummary = {
         text: data?.tldr ?? '',
         tags: Array.isArray(data?.ai_tags) ? data.ai_tags : [],
         cached: Boolean(data?.cached),
-      });
+      };
+      setFetchedSummary(nextSummary);
     } catch (error) {
       setSummaryError(getApiErrorMessage(error, 'Failed to generate AI summary.'));
     } finally {
@@ -366,8 +396,21 @@ function PostDetailContent() {
         title: trimmedTitle,
         content: trimmedContent,
       });
+
+      // Clear stale local summary when backend cleared tldr on edit
+      setSummaryError(null);
+      if (updatedPost?.tldr) {
+        setFetchedSummary(getCachedSummaryFromPost(updatedPost));
+      } else {
+        setFetchedSummary(null);
+        setSummaryOpenOverride(false);
+      }
+
       setPostState({ key: postKey, post: updatedPost, error: null });
-      recordRecentPost(updatedPost);
+      recordRecentPost({
+        ...updatedPost,
+        comment_count: liveCommentCount ?? updatedPost.comment_count,
+      });
       setIsEditingPost(false);
     } catch (error) {
       setActionError(getApiErrorMessage(error, 'Failed to update post.'));
@@ -678,11 +721,7 @@ function PostDetailContent() {
               className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-ink"
             >
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {isCommentsLoading
-                  ? 'Comments'
-                  : `${totalCommentCount} ${totalCommentCount === 1 ? 'Comment' : 'Comments'}`}
-              </span>
+              <span className="tabular-nums">{formatCommentLabel(liveCommentCount)}</span>
             </a>
 
             <button
