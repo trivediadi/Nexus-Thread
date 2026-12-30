@@ -21,9 +21,17 @@ import { getMyVotes, getPosts } from '../api/posts';
 import { deleteComment, getUserComments, updateComment } from '../api/comments';
 import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { usePreferences } from '../utils/preferences';
 import PostCard from '../components/PostCard';
 import ActionMenu from '../components/ActionMenu';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
+
+const PAGE_SIZE = 20;
+
+function appendUniqueById(existing, incoming) {
+  const seen = new Set(existing.map((item) => item.id));
+  return [...existing, ...incoming.filter((item) => !seen.has(item.id))];
+}
 
 function formatRelativeTime(isoDate) {
   if (!isoDate) return '';
@@ -219,6 +227,8 @@ function ProfileCommentItem({ comment, isOwnProfile, onUpdated, onDeleted }) {
 function ProfileContent() {
   const { userId } = useParams();
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const { feedDensity } = usePreferences();
+  const isCompact = feedDensity === 'compact';
 
   const isOwnProfile = Boolean(isAuthenticated && String(user?.id) === String(userId));
 
@@ -238,6 +248,9 @@ function ProfileContent() {
     key: null,
     posts: [],
     error: null,
+    hasMore: false,
+    isLoadingMore: false,
+    loadMoreError: null,
   });
 
   const [commentsRetry, setCommentsRetry] = useState(0);
@@ -245,6 +258,9 @@ function ProfileContent() {
     key: null,
     comments: [],
     error: null,
+    hasMore: false,
+    isLoadingMore: false,
+    loadMoreError: null,
   });
 
   const [votesRetry, setVotesRetry] = useState(0);
@@ -252,6 +268,9 @@ function ProfileContent() {
     key: null,
     posts: [],
     error: null,
+    hasMore: false,
+    isLoadingMore: false,
+    loadMoreError: null,
   });
 
   // Derive visible tabs (Votes tab is private / owner-only)
@@ -308,18 +327,25 @@ function ProfileContent() {
   const isPostsLoading = postsState.key !== postsKey;
   const posts = isPostsLoading ? [] : postsState.posts;
   const postsError = isPostsLoading ? null : postsState.error;
+  const postsHasMore = isPostsLoading ? false : postsState.hasMore;
+  const isLoadingMorePosts = isPostsLoading ? false : postsState.isLoadingMore;
+  const postsLoadMoreError = isPostsLoading ? null : postsState.loadMoreError;
 
   useEffect(() => {
     let isCancelled = false;
 
     const loadUserPosts = async () => {
       try {
-        const data = await getPosts({ user_id: userId, sort_by: 'new', limit: 50 });
+        const data = await getPosts({ user_id: userId, sort_by: 'new', skip: 0, limit: PAGE_SIZE });
+        const batch = Array.isArray(data) ? data : [];
         if (!isCancelled) {
           setPostsState({
             key: postsKey,
-            posts: Array.isArray(data) ? data : [],
+            posts: batch,
             error: null,
+            hasMore: batch.length === PAGE_SIZE,
+            isLoadingMore: false,
+            loadMoreError: null,
           });
         }
       } catch (err) {
@@ -328,6 +354,9 @@ function ProfileContent() {
             key: postsKey,
             posts: [],
             error: getApiErrorMessage(err, 'Failed to load user posts.'),
+            hasMore: false,
+            isLoadingMore: false,
+            loadMoreError: null,
           });
         }
       }
@@ -339,11 +368,54 @@ function ProfileContent() {
     };
   }, [userId, postsKey]);
 
+  const handleLoadMorePosts = async () => {
+    if (isPostsLoading || isLoadingMorePosts || !postsHasMore) return;
+    const activeKey = postsKey;
+    const skip = postsState.posts.length;
+
+    setPostsState((prev) =>
+      prev.key === activeKey
+        ? { ...prev, isLoadingMore: true, loadMoreError: null }
+        : prev
+    );
+
+    try {
+      const data = await getPosts({ user_id: userId, sort_by: 'new', skip, limit: PAGE_SIZE });
+      const batch = Array.isArray(data) ? data : [];
+      setPostsState((prev) =>
+        prev.key === activeKey
+          ? {
+              ...prev,
+              posts: appendUniqueById(prev.posts, batch),
+              hasMore: batch.length === PAGE_SIZE,
+              isLoadingMore: false,
+              loadMoreError: null,
+            }
+          : prev
+      );
+    } catch (err) {
+      setPostsState((prev) =>
+        prev.key === activeKey
+          ? {
+              ...prev,
+              isLoadingMore: false,
+              loadMoreError: getApiErrorMessage(err, 'Failed to load more posts.'),
+            }
+          : prev
+      );
+    }
+  };
+
   // Fetch user's public comments when Comments tab is active
   const commentsKey = `${userId}:${commentsRetry}`;
   const isCommentsLoading = effectiveTab === 'comments' && commentsState.key !== commentsKey;
   const comments = commentsState.key === commentsKey ? commentsState.comments : [];
   const commentsError = commentsState.key === commentsKey ? commentsState.error : null;
+  const commentsHasMore = commentsState.key === commentsKey ? commentsState.hasMore : false;
+  const isLoadingMoreComments =
+    commentsState.key === commentsKey ? commentsState.isLoadingMore : false;
+  const commentsLoadMoreError =
+    commentsState.key === commentsKey ? commentsState.loadMoreError : null;
 
   useEffect(() => {
     if (effectiveTab !== 'comments') return;
@@ -351,12 +423,16 @@ function ProfileContent() {
 
     const loadUserComments = async () => {
       try {
-        const data = await getUserComments(userId, { skip: 0, limit: 20 });
+        const data = await getUserComments(userId, { skip: 0, limit: PAGE_SIZE });
+        const batch = Array.isArray(data) ? data : [];
         if (!isCancelled) {
           setCommentsState({
             key: commentsKey,
-            comments: Array.isArray(data) ? data : [],
+            comments: batch,
             error: null,
+            hasMore: batch.length === PAGE_SIZE,
+            isLoadingMore: false,
+            loadMoreError: null,
           });
         }
       } catch (err) {
@@ -365,6 +441,9 @@ function ProfileContent() {
             key: commentsKey,
             comments: [],
             error: getApiErrorMessage(err, 'Failed to load comments.'),
+            hasMore: false,
+            isLoadingMore: false,
+            loadMoreError: null,
           });
         }
       }
@@ -376,11 +455,52 @@ function ProfileContent() {
     };
   }, [userId, effectiveTab, commentsKey]);
 
+  const handleLoadMoreComments = async () => {
+    if (isCommentsLoading || isLoadingMoreComments || !commentsHasMore) return;
+    const activeKey = commentsKey;
+    const skip = commentsState.comments.length;
+
+    setCommentsState((prev) =>
+      prev.key === activeKey
+        ? { ...prev, isLoadingMore: true, loadMoreError: null }
+        : prev
+    );
+
+    try {
+      const data = await getUserComments(userId, { skip, limit: PAGE_SIZE });
+      const batch = Array.isArray(data) ? data : [];
+      setCommentsState((prev) =>
+        prev.key === activeKey
+          ? {
+              ...prev,
+              comments: appendUniqueById(prev.comments, batch),
+              hasMore: batch.length === PAGE_SIZE,
+              isLoadingMore: false,
+              loadMoreError: null,
+            }
+          : prev
+      );
+    } catch (err) {
+      setCommentsState((prev) =>
+        prev.key === activeKey
+          ? {
+              ...prev,
+              isLoadingMore: false,
+              loadMoreError: getApiErrorMessage(err, 'Failed to load more comments.'),
+            }
+          : prev
+      );
+    }
+  };
+
   // Fetch owner's private voted posts (strictly guarded to prevent 401 calls!)
   const votesKey = `${voteFilter}:${votesRetry}`;
   const isVotesLoading = isOwnProfile && effectiveTab === 'votes' && votesState.key !== votesKey;
   const votedPosts = votesState.key === votesKey ? votesState.posts : [];
   const votesError = votesState.key === votesKey ? votesState.error : null;
+  const votesHasMore = votesState.key === votesKey ? votesState.hasMore : false;
+  const isLoadingMoreVotes = votesState.key === votesKey ? votesState.isLoadingMore : false;
+  const votesLoadMoreError = votesState.key === votesKey ? votesState.loadMoreError : null;
 
   useEffect(() => {
     if (!isOwnProfile || activeTab !== 'votes') return;
@@ -388,12 +508,16 @@ function ProfileContent() {
 
     const loadMyVotes = async () => {
       try {
-        const data = await getMyVotes({ direction: voteFilter, skip: 0, limit: 20 });
+        const data = await getMyVotes({ direction: voteFilter, skip: 0, limit: PAGE_SIZE });
+        const batch = Array.isArray(data) ? data : [];
         if (!isCancelled) {
           setVotesState({
             key: votesKey,
-            posts: Array.isArray(data) ? data : [],
+            posts: batch,
             error: null,
+            hasMore: batch.length === PAGE_SIZE,
+            isLoadingMore: false,
+            loadMoreError: null,
           });
         }
       } catch (err) {
@@ -402,6 +526,9 @@ function ProfileContent() {
             key: votesKey,
             posts: [],
             error: getApiErrorMessage(err, 'Failed to load voted posts.'),
+            hasMore: false,
+            isLoadingMore: false,
+            loadMoreError: null,
           });
         }
       }
@@ -412,6 +539,45 @@ function ProfileContent() {
       isCancelled = true;
     };
   }, [isOwnProfile, activeTab, voteFilter, votesKey]);
+
+  const handleLoadMoreVotes = async () => {
+    if (!isOwnProfile || activeTab !== 'votes') return;
+    if (isVotesLoading || isLoadingMoreVotes || !votesHasMore) return;
+    const activeKey = votesKey;
+    const skip = votesState.posts.length;
+
+    setVotesState((prev) =>
+      prev.key === activeKey
+        ? { ...prev, isLoadingMore: true, loadMoreError: null }
+        : prev
+    );
+
+    try {
+      const data = await getMyVotes({ direction: voteFilter, skip, limit: PAGE_SIZE });
+      const batch = Array.isArray(data) ? data : [];
+      setVotesState((prev) =>
+        prev.key === activeKey
+          ? {
+              ...prev,
+              posts: appendUniqueById(prev.posts, batch),
+              hasMore: batch.length === PAGE_SIZE,
+              isLoadingMore: false,
+              loadMoreError: null,
+            }
+          : prev
+      );
+    } catch (err) {
+      setVotesState((prev) =>
+        prev.key === activeKey
+          ? {
+              ...prev,
+              isLoadingMore: false,
+              loadMoreError: getApiErrorMessage(err, 'Failed to load more voted posts.'),
+            }
+          : prev
+      );
+    }
+  };
 
   const handlePostScoreChange = (postId, newScore) => {
     setPostsState((prev) => ({
@@ -588,8 +754,11 @@ function ProfileContent() {
                 {!isPostsLoading && !postsError && (
                   <span className="inline-flex items-center gap-1.5">
                     <FileText className="h-3.5 w-3.5 text-highlight" aria-hidden="true" />
-                    <span className="font-medium text-ink">{posts.length}</span>{' '}
-                    {posts.length === 1 ? 'post' : 'posts'}
+                    <span className="font-medium text-ink">
+                      {posts.length}
+                      {postsHasMore ? '+' : ''}
+                    </span>{' '}
+                    {posts.length === 1 && !postsHasMore ? 'post' : 'posts'}
                   </span>
                 )}
               </div>
@@ -671,16 +840,43 @@ function ProfileContent() {
           )}
 
           {!isPostsLoading && !postsError && posts.length > 0 && (
-            <div className="space-y-3">
-              {posts.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  onScoreChange={handlePostScoreChange}
-                  onPostUpdated={handlePostUpdated}
-                  onPostDeleted={handlePostDeleted}
-                />
-              ))}
+            <div className="space-y-4">
+              <div className={isCompact ? 'space-y-2' : 'space-y-3'}>
+                {posts.map((post) => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    density={feedDensity}
+                    onScoreChange={handlePostScoreChange}
+                    onPostUpdated={handlePostUpdated}
+                    onPostDeleted={handlePostDeleted}
+                  />
+                ))}
+              </div>
+
+              {postsLoadMoreError && (
+                <p
+                  className="flex items-center justify-center gap-1.5 text-xs text-rose-300"
+                  role="alert"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+                  <span>{postsLoadMoreError}</span>
+                </p>
+              )}
+
+              {postsHasMore && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={handleLoadMorePosts}
+                    disabled={isLoadingMorePosts}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-5 py-2 text-xs font-medium text-ink transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-highlight disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isLoadingMorePosts && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>{isLoadingMorePosts ? 'Loading...' : 'Load more'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -737,16 +933,42 @@ function ProfileContent() {
           )}
 
           {!isCommentsLoading && !commentsError && comments.length > 0 && (
-            <div className="space-y-2.5">
-              {comments.map((comment) => (
-                <ProfileCommentItem
-                  key={comment.id}
-                  comment={comment}
-                  isOwnProfile={isOwnProfile}
-                  onUpdated={handleCommentUpdated}
-                  onDeleted={handleCommentDeleted}
-                />
-              ))}
+            <div className="space-y-4">
+              <div className="space-y-2.5">
+                {comments.map((comment) => (
+                  <ProfileCommentItem
+                    key={comment.id}
+                    comment={comment}
+                    isOwnProfile={isOwnProfile}
+                    onUpdated={handleCommentUpdated}
+                    onDeleted={handleCommentDeleted}
+                  />
+                ))}
+              </div>
+
+              {commentsLoadMoreError && (
+                <p
+                  className="flex items-center justify-center gap-1.5 text-xs text-rose-300"
+                  role="alert"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+                  <span>{commentsLoadMoreError}</span>
+                </p>
+              )}
+
+              {commentsHasMore && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={handleLoadMoreComments}
+                    disabled={isLoadingMoreComments}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-5 py-2 text-xs font-medium text-ink transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-highlight disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isLoadingMoreComments && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>{isLoadingMoreComments ? 'Loading...' : 'Load more'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -838,17 +1060,44 @@ function ProfileContent() {
           )}
 
           {!isVotesLoading && !votesError && votedPosts.length > 0 && (
-            <div className="space-y-3">
-              {votedPosts.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  initialUserVote={post.user_vote}
-                  onScoreChange={handleVoteTabScoreChange}
-                  onPostUpdated={handlePostUpdated}
-                  onPostDeleted={handlePostDeleted}
-                />
-              ))}
+            <div className="space-y-4">
+              <div className={isCompact ? 'space-y-2' : 'space-y-3'}>
+                {votedPosts.map((post) => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    density={feedDensity}
+                    initialUserVote={post.user_vote}
+                    onScoreChange={handleVoteTabScoreChange}
+                    onPostUpdated={handlePostUpdated}
+                    onPostDeleted={handlePostDeleted}
+                  />
+                ))}
+              </div>
+
+              {votesLoadMoreError && (
+                <p
+                  className="flex items-center justify-center gap-1.5 text-xs text-rose-300"
+                  role="alert"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+                  <span>{votesLoadMoreError}</span>
+                </p>
+              )}
+
+              {votesHasMore && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={handleLoadMoreVotes}
+                    disabled={isLoadingMoreVotes}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-5 py-2 text-xs font-medium text-ink transition-colors hover:border-highlight/40 hover:bg-elevated hover:text-highlight disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isLoadingMoreVotes && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>{isLoadingMoreVotes ? 'Loading...' : 'Load more'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
