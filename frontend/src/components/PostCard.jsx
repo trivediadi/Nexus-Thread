@@ -17,6 +17,7 @@ import { getPreferences, usePreferences } from '../utils/preferences';
 import VoteButton from './VoteButton';
 import ActionMenu from './ActionMenu';
 import ConfirmDeleteModal from './ConfirmDeleteModal';
+import { removeRecentPost } from './RecentPostsSidebar';
 
 const MAX_TITLE_LENGTH = 255;
 
@@ -170,6 +171,7 @@ function PostCard({
     setDeleteError(null);
     try {
       await deletePost(post.id);
+      removeRecentPost(post.id);
       setConfirmDelete(false);
       if (onPostDeleted) {
         onPostDeleted(post.id);
