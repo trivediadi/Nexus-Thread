@@ -44,7 +44,7 @@ export function getPreferences() {
     cachedSnapshot = raw ? sanitizePreferences(JSON.parse(raw)) : DEFAULT_PREFERENCES;
     return cachedSnapshot;
   } catch {
-    return DEFAULT_PREFERENCES;
+    return cachedSnapshot;
   }
 }
 
@@ -55,10 +55,10 @@ export function savePreferences(partial) {
     localStorage.setItem(PREFERENCES_KEY, serialized);
     cachedRaw = serialized;
     cachedSnapshot = next;
-    window.dispatchEvent(new CustomEvent(PREFERENCES_EVENT, { detail: next }));
   } catch {
     cachedSnapshot = next;
   }
+  window.dispatchEvent(new CustomEvent(PREFERENCES_EVENT, { detail: next }));
   return next;
 }
 
