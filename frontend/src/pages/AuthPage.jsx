@@ -51,6 +51,9 @@ function AuthPage() {
       return 'Username is required.';
     }
     if (mode === 'register') {
+      if (name.trim().length > 100) {
+        return 'Display name must be 100 characters or fewer.';
+      }
       const cleanedUsername = username.trim().toLowerCase();
       if (cleanedUsername.length < 3 || cleanedUsername.length > 50) {
         return 'Username must be between 3 and 50 characters.';
@@ -181,6 +184,7 @@ function AuthPage() {
                   id="auth-name"
                   type="text"
                   autoComplete="name"
+                  maxLength={100}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Alex Rivera"
@@ -205,6 +209,7 @@ function AuthPage() {
                 id="auth-username"
                 type="text"
                 autoComplete="username"
+                maxLength={mode === 'register' ? 50 : undefined}
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 placeholder="your_username"
@@ -227,6 +232,7 @@ function AuthPage() {
                   id="auth-email"
                   type="email"
                   autoComplete="email"
+                  maxLength={255}
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="you@example.com"
