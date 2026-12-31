@@ -1,13 +1,15 @@
 import math
+import logging
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+
 
 from app.core.config import settings
 from app.models.post import PostModel
 
+logger=logging.getLogger("uvicorn.error")
 class PostSummarySchema(BaseModel):
     tldr:str
     ai_tags:list[str]
@@ -26,6 +28,8 @@ async def generate_post_summary(title:str,content:str)->PostSummarySchema:
         contents=prompt,
         config=types.GenerateContentConfig(response_mime_type="application/json",response_schema=PostSummarySchema,temperature=0.2),
     )
+    if not response.text:
+        raise ValueError("Empty summary response from Gemini.")
     return PostSummarySchema.model_validate_json(response.text)
 
 def _l2_normalize(values: list[float])->list[float]:
@@ -41,11 +45,13 @@ async def generate_embedding(text:str,task_type:str="RETRIEVAL_DOCUMENT")->list[
             output_dimensionality=768
         )
     )
+    if not result.embeddings or not result.embeddings[0].values:
+        raise ValueError("Empty embedding response from Gemini")
     return _l2_normalize(result.embeddings[0].values)
 
 async def index_post_embedding(post_id:int,title:str,content:str,session_factory)->None:
     try:
-        combined_text=f"Title:{title}\n\n{content}".strip()
+        combined_text=f"Title: {title}\n\n{content}".strip()
         vector=await generate_embedding(combined_text,task_type="RETRIEVAL_DOCUMENT")
         async with session_factory() as db:
             query=select(PostModel).where(PostModel.id==post_id)
@@ -54,10 +60,17 @@ async def index_post_embedding(post_id:int,title:str,content:str,session_factory
                 post.embedding=vector
                 await db.commit()
     except Exception as e:
-        print(f"[AI Indexing Error] Post {post_id}: {e}")
+        logger.exception("AI indexing failed for post %s",post_id)
 
 async def synthesize_community_posts(query:str,posts:list[PostModel])->str:
-    context_blocks=[f"[Post #{p.id}] {p.title}: {p.tldr or p.content[:300]}" for p in posts]
+    context_blocks=[(
+            f'<post id="{p.id}">\n'
+            f"Title: {p.title[:300]}\n"
+            f"Content: {(p.tldr or p.content[:300])}\n"
+            "</post>"
+        )
+        for p in posts
+    ]
     prompt=("Answer the user's search query using only the relevant community forum posts below. "
         "Reference post IDs naturally (e.g., Post #12) and keep the response concise.\n\n"
         f"Query: {query}\n\n"
@@ -68,6 +81,7 @@ async def synthesize_community_posts(query:str,posts:list[PostModel])->str:
         config=types.GenerateContentConfig(temperature=0.2)
     )
     return response.text or ""
+
 async def search_with_google_grounding(query:str)->tuple[str,list[str]]:
     prompt=("Provide a clear, accurate, and concise answer to the user's search query.\n\n"
         f"Query: {query}")
@@ -82,4 +96,4 @@ async def search_with_google_grounding(query:str)->tuple[str,list[str]]:
         for chunk in candidate.grounding_metadata.grounding_chunks:
             if chunk.web and chunk.web.uri:
                 urls.append(chunk.web.uri)
-    return response.text or "",list(dict.fromkeys(urls))
+    return response.text() or "",list(dict.fromkeys(urls))
