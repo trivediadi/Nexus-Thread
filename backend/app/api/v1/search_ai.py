@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter,Depends,HTTPException,Query,status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -11,7 +12,7 @@ from app.services.ai_service import (
     search_with_google_grounding,
     synthesize_community_posts
 )
-
+logger=logging.getLogger("uvicorn.error")
 search_route=APIRouter(prefix="/search",tags=["AI Search"])
 
 @search_route.get("/ai",response_model=AISearchResponse,status_code=status.HTTP_200_OK)
@@ -19,7 +20,11 @@ async def ai_search(query:str=Query(...,min_length=2,max_length=200,description=
     clean_query=query.strip()
     if len(clean_query)<2:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Search query must be at least 2 characters")
-    query_vector=await generate_embedding(clean_query,task_type="RETRIEVAL_QUERY")
+    try:
+        query_vector=await generate_embedding(clean_query,task_type="RETRIEVAL_QUERY")
+    except Exception:
+        logger.exception("AI search embedding failed for query %r",clean_query)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail="Ai search failed.Please try again later")
     distance_col=PostModel.embedding.cosine_distance(query_vector).label("distance")
     stmt=(select(PostModel,distance_col).options(selectinload(PostModel.author)).where(PostModel.embedding.is_not(None)).order_by(distance_col).limit(4))
     rows=(await db.execute(stmt)).all()
@@ -28,14 +33,22 @@ async def ai_search(query:str=Query(...,min_length=2,max_length=200,description=
         if (1.0 - float(distance)) >= similarity_threshold
     ]
     if relevant_posts:
-        summary=await synthesize_community_posts(clean_query,relevant_posts)
+        try:
+            summary=await synthesize_community_posts(clean_query,relevant_posts)
+        except Exception:
+            logger.exception("AI search synthesis failed for query %r",clean_query)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail="AI search failed.Please try again later")
         return AISearchResponse(
             query=clean_query,
             source_type="community_posts",
             answer=summary,
             recommended_posts=relevant_posts
         )
-    web_answer,web_sources=await search_with_google_grounding(clean_query)
+    try:
+        web_answer,web_sources=await search_with_google_grounding(clean_query)
+    except Exception:
+        logger.exception("AI search grounding failed for query %r",clean_query)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail="AI search failed.Please try again later")
     return AISearchResponse(
         query=clean_query,
         source_type="google_search",
