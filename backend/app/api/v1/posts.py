@@ -2,6 +2,7 @@ from fastapi import APIRouter,Depends,status,HTTPException
 from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select,or_,func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from typing import Literal
 
@@ -188,7 +189,7 @@ async def delete_post(post_id:int,db:AsyncSession=Depends(get_db),user:UserModel
 
 @post_routes.post("/{post_id}/vote",status_code=status.HTTP_200_OK)
 async def vote_post(post_id:int,body:VoteCreateSchema,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
-    post_query=select(PostModel).where(PostModel.id==post_id)
+    post_query=select(PostModel).where(PostModel.id==post_id).with_for_update()
     post=(await db.execute(post_query)).scalar_one_or_none()
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post not found")
@@ -215,7 +216,11 @@ async def vote_post(post_id:int,body:VoteCreateSchema,db:AsyncSession=Depends(ge
         post.score-= found_vote.dir
         await db.delete(found_vote)
         message="Vote removed"
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Vote conflict,try again")
     return{
         "message":message,"new_score":post.score
     }
