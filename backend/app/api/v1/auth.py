@@ -60,12 +60,13 @@ async def register(body:UserSchema,db:AsyncSession=Depends(get_db)):
 
 @user_routes.post("/login",response_model=TokenSchema,status_code=status.HTTP_200_OK)
 async def login(body:LoginSchema,db:AsyncSession=Depends(get_db)):
-    result=await db.execute(select(UserModel).where(UserModel.username==body.username))
+    normalized_username=body.username.strip().lower()
+    result=await db.execute(select(UserModel).where(UserModel.username==normalized_username))
     user=result.scalar_one_or_none()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="Username is not correct")
-    if not verify_password(body.password,user.hash_password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="Password is not correct")
+    if not user or not verify_password(body.password,user.hash_password):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="Invalid username or password")
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Inactive User")
     token=create_access_token(data={"sub":str(user.id)})
     return {"access_token":token,
             "token_type":"bearer"}
