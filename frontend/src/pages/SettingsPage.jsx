@@ -18,7 +18,7 @@ import { getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PasswordChecklist from '../components/PasswordChecklist';
 import { validatePassword } from '../utils/passwordRules';
-import { getPreferences, savePreferences } from '../utils/preferences';
+import { savePreferences, usePreferences } from '../utils/preferences';
 
 const SETTINGS_TABS = [
   { key: 'account', label: 'Account', icon: Lock },
@@ -391,7 +391,7 @@ function ProfileTab({ user, onUserUpdated }) {
 }
 
 function PreferencesTab() {
-  const [preferences, setPreferences] = useState(() => getPreferences());
+  const preferences = usePreferences();
   const [savedVisible, setSavedVisible] = useState(false);
   const timerRef = useRef(null);
 
@@ -402,8 +402,7 @@ function PreferencesTab() {
   }, []);
 
   const updatePreference = (partial) => {
-    const next = savePreferences(partial);
-    setPreferences(next);
+    savePreferences(partial);
     setSavedVisible(true);
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => setSavedVisible(false), 2000);
