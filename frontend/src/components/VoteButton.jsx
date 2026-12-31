@@ -17,9 +17,27 @@ function VoteButton({
   const location = useLocation();
 
   const [displayScore, setDisplayScore] = useState(score);
-  const [userVote, setUserVote] = useState(initialUserVote);
+  const [userVote, setUserVote] = useState(() => (isAuthenticated ? initialUserVote : 0));
+  const [prevProps, setPrevProps] = useState({ score, initialUserVote, isAuthenticated });
   const [isPending, setIsPending] = useState(false);
   const inFlightRef = useRef(false);
+
+  if (
+    prevProps.score !== score ||
+    prevProps.initialUserVote !== initialUserVote ||
+    prevProps.isAuthenticated !== isAuthenticated
+  ) {
+    if (prevProps.score !== score) {
+      setDisplayScore(score);
+    }
+    if (
+      prevProps.initialUserVote !== initialUserVote ||
+      prevProps.isAuthenticated !== isAuthenticated
+    ) {
+      setUserVote(isAuthenticated ? initialUserVote : 0);
+    }
+    setPrevProps({ score, initialUserVote, isAuthenticated });
+  }
 
   const handleVote = async (clickedDir) => {
     if (!isAuthenticated) {
