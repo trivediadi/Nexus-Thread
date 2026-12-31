@@ -3,7 +3,6 @@ import hashlib
 import secrets
 from fastapi import APIRouter,Depends,status,HTTPException,BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi.security import OAuth2PasswordBearer
 from datetime import datetime,timezone,timedelta
 from sqlalchemy import select,update,func
 from sqlalchemy.exc import IntegrityError
@@ -77,7 +76,7 @@ async def is_auth(current_user:UserModel=Depends(deps.is_authenticate)):
     return current_user
 
 @user_routes.patch("/me",response_model=UserResponseSchema,status_code=status.HTTP_200_OK)
-async def update_username(body:UserUpdateSchema,user:UserModel=Depends(deps.is_authenticate),db:AsyncSession=Depends(get_db)):
+async def update_me(body:UserUpdateSchema,user:UserModel=Depends(deps.is_authenticate),db:AsyncSession=Depends(get_db)):
     if user.name!=body.name:
         user.name=body.name
         await db.commit()
@@ -115,7 +114,8 @@ async def forget_password(body:ForgotPasswordSchema,background_tasks:BackgroundT
         expires_at=now+timedelta(minutes=settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES)
         db.add(PasswordResetToken(user_id=user.id,token_hash=_hash_reset_token(raw_token),expires_at=expires_at))
         await db.commit()
-        reset_url = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={raw_token}"
+        primary_frontend_url = settings.FRONTEND_URL.split(",")[0].strip().rstrip("/")
+        reset_url = f"{primary_frontend_url}/reset-password?token={raw_token}"
         background_tasks.add_task(send_password_reset_email, user.email, reset_url)
 
     return {
@@ -139,7 +139,7 @@ async def reset_password(body:ResetPasswordSchema,db:AsyncSession=Depends(get_db
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset link"
+            detail="Invalid or expired reset link."
         )
     user.hash_password=get_password_hash(body.new_password)
     await db.execute(update(PasswordResetToken).where(PasswordResetToken.user_id==user.id,PasswordResetToken.used_at.is_(None)).values(used_at=now))
