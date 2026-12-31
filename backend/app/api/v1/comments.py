@@ -1,4 +1,4 @@
-from fastapi import APIRouter,HTTPException,Depends,status
+from fastapi import APIRouter,HTTPException,Depends,status,Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -18,7 +18,7 @@ user_comment_route=APIRouter(prefix="/comments",tags=["Comments"])
 
 
 @user_comment_route.get("/user/{user_id}",response_model=list[UserCommentResponseSchema],status_code=status.HTTP_200_OK)
-async def profile_user_comment(user_id:int,skip:int=0,limit:int=20,db:AsyncSession=Depends(get_db)):
+async def profile_user_comment(user_id:int,skip:int=Query(0,ge=0),limit:int=Query(20,ge=1,le=100),db:AsyncSession=Depends(get_db)):
     user_res=await db.execute(select(UserModel).where(UserModel.id==user_id,UserModel.is_active.is_(True)))
     if not user_res.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="User not found")
@@ -34,7 +34,7 @@ async def create(post_id:int,body:CommentCreateSchema,db:AsyncSession=Depends(ge
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post Not Found")
     
-    if body.parent_id:
+    if body.parent_id is not None:
         parent_res=await db.execute(select(CommentModel).where(CommentModel.id==body.parent_id))
         parent_comment=parent_res.scalar_one_or_none()
         if not parent_comment or parent_comment.post_id!=post_id:
@@ -42,10 +42,21 @@ async def create(post_id:int,body:CommentCreateSchema,db:AsyncSession=Depends(ge
     new_comment=CommentModel(content=body.content,post_id=post_id,user_id=user.id,parent_id=body.parent_id)
     db.add(new_comment)
     await db.commit()
-    query=(select(CommentModel).options(selectinload(CommentModel.author),selectinload(CommentModel.replies)).where(CommentModel.id==new_comment.id))
+    query=(select(CommentModel).options(selectinload(CommentModel.author)).where(CommentModel.id==new_comment.id))
     fresh_res=await db.execute(query)
     res=fresh_res.scalar_one()
-    return res
+    return CommentResponseSchema(
+        id=res.id,
+        content=res.content,
+        score=res.score,
+        user_id=res.user_id,
+        post_id=res.post_id,
+        parent_id=res.parent_id,
+        author=res.author,
+        created_at=res.created_at,
+        updated_at=res.updated_at,
+        replies=[]
+    )
 
 @comment_routes.get("",response_model=list[CommentResponseSchema],status_code=status.HTTP_200_OK)
 async def get_comments(post_id:int,db:AsyncSession=Depends(get_db)):
@@ -54,7 +65,7 @@ async def get_comments(post_id:int,db:AsyncSession=Depends(get_db)):
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post Not found")
     
-    query=(select(CommentModel).options(selectinload(CommentModel.author)).where(CommentModel.post_id==post_id).order_by(CommentModel.created_at.asc()))
+    query=(select(CommentModel).options(selectinload(CommentModel.author)).where(CommentModel.post_id==post_id).order_by(CommentModel.created_at.asc(),CommentModel.id.asc()))
     result=await db.execute(query)
     all_comments=result.scalars().all()
 
@@ -95,10 +106,10 @@ async def update_comment(post_id:int,comment_id:int,body:CommentUpdateSchema,db:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Comment not found on this post")
     if comment.user_id!=user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,detail="You are not authorized")
-    comment.content=body.content
-   
-    await db.commit()
-    await db.refresh(comment,attribute_names=["content","updated_at"])
+    if comment.content!=body.content:
+        comment.content=body.content
+        await db.commit()
+        await db.refresh(comment,attribute_names=["content","updated_at"])
     return CommentResponseSchema(
         id=comment.id,
         content=comment.content,
@@ -157,5 +168,5 @@ async def vote_comment(post_id:int,comment_id:int,body:VoteCreateSchema,db:Async
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Vore conflict,please try again")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Vote conflict, please try again")
     return {"message":message,"new_score":comment.score}
