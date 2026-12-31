@@ -26,7 +26,7 @@ A full-stack community discussion platform built with **FastAPI**, **PostgreSQL 
 | **AI / Embeddings** | Google GenAI SDK (`gemini-3.5-flash-lite`, `gemini-embedding-2`) |
 | **Auth** | JWT (`OAuth2PasswordBearer`) |
 | **DevOps** | Docker, Docker Compose |
-| **Frontend** | React (Vite), Tailwind CSS *(in progress)* |
+| **Frontend** | React (Vite), Tailwind CSS |
 
 ## How AI Search Works
 
@@ -41,7 +41,7 @@ A full-stack community discussion platform built with **FastAPI**, **PostgreSQL 
 ```text
 Nexus_Thread/
 ├── backend/
-│   ├── alembic/
+│   ├── migrations/
 │   ├── app/
 │   │   ├── api/v1/          # Auth, posts, comments, voting, AI search routes
 │   │   ├── core/            # Database session & config
@@ -53,7 +53,7 @@ Nexus_Thread/
 │   ├── Dockerfile
 │   ├── main.py
 │   └── requirement.txt
-├── frontend/                # React (Vite) + Tailwind CSS (in progress)
+├── frontend/                # React (Vite) + Tailwind CSS
 ├── .env.example
 ├── .gitignore
 └── docker-compose.yml
@@ -112,18 +112,36 @@ docker compose down
 | :--- | :--- | :---: | :--- |
 | **Auth** | `POST /user/register` | No | Register a new user account |
 | **Auth** | `POST /user/login` | No | Authenticate and receive a JWT access token |
-| **Posts** | `GET /posts` | No | List posts (`sort_by`: `new`, `top`, `hot`; `search`, `user_id`) |
-| **Posts** | `POST /posts` | Yes | Create a post & queue background vector indexing |
-| **AI** | `POST /posts/{post_id}/summarize` | Yes | Generate or return cached TL;DR and AI tags |
-| **AI** | `POST /posts/search/ai` | No | Semantic search across posts with Google Search fallback |
-| **Comments** | `POST /comments` | Yes | Create a top-level comment or nested reply |
-| **Votes** | `POST /vote` | Yes | Upvote/downvote posts or comments |
+| **Auth** | `GET /user/is_auth` | Yes | Fetch the currently authenticated user |
+| **Auth** | `PATCH /user/me` | Yes | Update display name |
+| **Auth** | `GET /user/{user_id}` | No | Fetch a user's public profile |
+| **Auth** | `POST /user/forgot-password` | No | Request a password reset email/link |
+| **Auth** | `POST /user/reset-password` | No | Reset password using a one-time token |
+| **Auth** | `PATCH /user/change-password` | Yes | Change password for the current user |
+| **Posts** | `GET /posts/` | No | List posts (`sort_by`: `new`, `top`, `hot`; `search`, `user_id`, `skip`, `limit`) |
+| **Posts** | `POST /posts/create` | Yes | Create a post & queue background vector indexing |
+| **Posts** | `GET /posts/me/votes` | Yes | List the authenticated user's voted posts (`direction`: `up` \| `down`) |
+| **Posts** | `GET /posts/{username}/submitted` | No | List posts submitted by a username |
+| **Posts** | `GET /posts/{post_id}` | No | Fetch a single post with comment count |
+| **Posts** | `PATCH /posts/{post_id}` | Yes | Edit own post (clears stale AI summary & re-indexes embedding) |
+| **Posts** | `DELETE /posts/{post_id}` | Yes | Delete own post (`204 No Content`) |
+| **Posts** | `POST /posts/{post_id}/vote` | Yes | Upvote, downvote, or remove vote on a post |
+| **Posts** | `POST /posts/{post_id}/summarize` | Yes | Generate or return cached TL;DR and AI tags |
+| **Comments** | `GET /comments/user/{user_id}` | No | List public comments authored by a user |
+| **Comments** | `GET /posts/{post_id}/comments` | No | Fetch nested comment tree for a post |
+| **Comments** | `POST /posts/{post_id}/comments` | Yes | Create a top-level comment or nested reply |
+| **Comments** | `PATCH /posts/{post_id}/comments/{comment_id}` | Yes | Edit own comment |
+| **Comments** | `DELETE /posts/{post_id}/comments/{comment_id}` | Yes | Delete own comment (`204 No Content`) |
+| **Comments** | `POST /posts/{post_id}/comments/{comment_id}/vote` | Yes | Upvote, downvote, or remove vote on a comment |
+| **AI** | `GET /search/ai` | No | Semantic search across posts with Google Search fallback |
+| **Health** | `GET /health` | No | Database connectivity health check |
 
-*(Adjust route prefixes above if your `main.py` mounts routers under `/api/v1`.)*
+> **Swagger UI Note:** `POST /user/login` accepts a JSON body (`LoginSchema`), so when testing protected endpoints in `/docs`, paste the returned `access_token` manually into Authorize instead of submitting the OAuth2 form.
 
 ## Roadmap
 
-- [ ] Integrate the React (Vite) + Tailwind CSS frontend
-- [ ] Add a dedicated `GET /health` endpoint and point Dockerfile `HEALTHCHECK` to it
+- [x] Integrate the React (Vite) + Tailwind CSS frontend
+- [x] Add a dedicated `GET /health` endpoint and point Dockerfile `HEALTHCHECK` to it
 - [ ] Add a `pgvector` HNSW index migration for large-scale vector search
+- [ ] Add rate limiting / auth protection on `GET /search/ai`
 - [ ] Add automated API tests with `pytest` and GitHub Actions CI
