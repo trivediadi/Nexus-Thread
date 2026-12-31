@@ -1,9 +1,9 @@
-from fastapi import APIRouter,Depends,status,HTTPException
-from fastapi import BackgroundTasks
+import logging
+from fastapi import APIRouter,Depends,status,HTTPException,Query,BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select,or_,func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload,defer
 from typing import Literal
 
 from app.api import deps
@@ -16,6 +16,7 @@ from app.schemas.vote import VoteCreateSchema
 from app.core.database import get_db,LocalSession
 from app.services.ai_service import generate_post_summary,index_post_embedding
 
+logger=logging.getLogger("uvicorn.error")
 post_routes=APIRouter(prefix="/posts",tags=["Posts"])
 
 comment_count_subq=(select(func.count(CommentModel.id)).where(CommentModel.post_id==PostModel.id).correlate(PostModel).scalar_subquery().label("comment_count"))
@@ -53,15 +54,15 @@ async def create(body:PostCreateSchema,background_tasks:BackgroundTasks,db:Async
 )
 async def get_my_votes(
     direction: Literal["up", "down"] | None = None,
-    skip: int = 0,
-    limit: int = 20,
+    skip: int = Query(0,ge=0),
+    limit: int = Query(20,ge=1,le=100),
     db: AsyncSession = Depends(get_db),
     user: UserModel = Depends(deps.is_authenticate),
 ):
     query = (
         select(PostModel, PostVoteModel.dir,comment_count_subq)
         .join(PostVoteModel, PostVoteModel.post_id == PostModel.id)
-        .options(selectinload(PostModel.author))
+        .options(selectinload(PostModel.author),defer(PostModel.embedding))
         .where(PostVoteModel.user_id == user.id)
     )
 
@@ -97,32 +98,37 @@ async def get_my_votes(
 
 
 @post_routes.get("/{username}/submitted",response_model=list[PostResponseSchema],status_code=status.HTTP_200_OK)
-async def get_user_submitted_posts(username:str,db:AsyncSession=Depends(get_db)):
-    user_results=await db.execute(select(UserModel).where(UserModel.username==username))
+async def get_user_submitted_posts(username:str,skip:int=Query(0,ge=0),limit:int=Query(20,ge=1,le=100),db:AsyncSession=Depends(get_db)):
+    normalized_username=username.strip().lower()
+    user_results=await db.execute(select(UserModel).where(UserModel.username==normalized_username,UserModel.is_active.is_(True)))
     target_user=user_results.scalar_one_or_none()
     if not target_user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="User not found")
-    query=(select(PostModel,comment_count_subq).options(selectinload(PostModel.author)).where(PostModel.user_id==target_user.id).order_by(PostModel.created_at.desc()))
+    query=(select(PostModel,comment_count_subq).options(selectinload(PostModel.author),defer(PostModel.embedding)).where(PostModel.user_id==target_user.id).order_by(PostModel.created_at.desc(),PostModel.id.desc()).offset(skip).limit(limit))
     result=await db.execute(query)
     return _attach_comment_counts(result.all())
 
 @post_routes.get("/",response_model=list[PostResponseSchema],status_code=status.HTTP_200_OK)
-async def get_all_posts(db:AsyncSession=Depends(get_db),skip:int=0,limit:int=20,sort_by:Literal["new","top","hot"]="new",search:str|None= None,user_id:int|None=None):
+async def get_all_posts(db:AsyncSession=Depends(get_db),skip:int=Query(0,ge=0),limit:int=Query(20,ge=1,le=100),sort_by:Literal["new","top","hot"]="new",search:str|None= None,user_id:int|None=None):
     query=(
-        select(PostModel,comment_count_subq).options(selectinload(PostModel.author))
+        select(PostModel,comment_count_subq).options(selectinload(PostModel.author),defer(PostModel.embedding))
     )
     if user_id is not None:
         query=query.where(PostModel.user_id==user_id)
     if search:
-        query=query.where(or_(PostModel.title.ilike(f"%{search}%"),PostModel.content.ilike(f"%{search}%")))
+        escaped=(
+            search.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")
+        )
+        pattern=f"%{escaped}%"
+        query=query.where(or_(PostModel.title.ilike(pattern,escape="\\"),PostModel.content.ilike(pattern,escape="\\")))
     if sort_by == "top":
         # Highest score of all time
-        query = query.order_by(PostModel.score.desc())    
+        query = query.order_by(PostModel.score.desc(),PostModel.id.desc())    
     elif sort_by == "hot":
         # Basic Hot algorithm: High score, but newer posts break ties
-        query = query.order_by(PostModel.score.desc(), PostModel.created_at.desc())
+        query = query.order_by(PostModel.score.desc(), PostModel.created_at.desc(),PostModel.id.desc())
     else:
-        query = query.order_by(PostModel.created_at.desc())
+        query = query.order_by(PostModel.created_at.desc(),PostModel.id.desc())
     query=query.offset(skip).limit(limit)
     result= await db.execute(query)
     return _attach_comment_counts(result.all())
@@ -130,7 +136,7 @@ async def get_all_posts(db:AsyncSession=Depends(get_db),skip:int=0,limit:int=20,
 
 @post_routes.get("/{post_id}",response_model=PostResponseSchema,status_code=status.HTTP_200_OK)
 async def get_post_by_id(post_id:int,db:AsyncSession=Depends(get_db)):
-    result=await db.execute(select(PostModel,comment_count_subq).options(selectinload(PostModel.author)).where(PostModel.id==post_id))
+    result=await db.execute(select(PostModel,comment_count_subq).options(selectinload(PostModel.author),defer(PostModel.embedding)).where(PostModel.id==post_id))
     row=result.one_or_none()
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Post not found")
@@ -173,7 +179,7 @@ async def update_post(post_id:int,body:PostCreateSchema,background_tasks:Backgro
     return post
 
 
-@post_routes.delete("/{post_id}",status_code=status.HTTP_200_OK)
+@post_routes.delete("/{post_id}",status_code=status.HTTP_204_NO_CONTENT)
 async def delete_post(post_id:int,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
     query=select(PostModel).where(PostModel.id==post_id)
     result=await db.execute(query)
@@ -220,7 +226,7 @@ async def vote_post(post_id:int,body:VoteCreateSchema,db:AsyncSession=Depends(ge
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Vote conflict,try again")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Vote conflict, please try again")
     return{
         "message":message,"new_score":post.score
     }
@@ -238,7 +244,7 @@ async def summarize_post(post_id:int,db:AsyncSession=Depends(get_db),user:UserMo
         return {
             "post_id":post.id,
             "tldr":post.tldr,
-            "ai_tags":post.ai_tags.split(", ") if post.ai_tags else [],
+            "ai_tags":[t.strip() for t in post.ai_tags.split(",") if t.strip()] if post.ai_tags else [],
             "cached":True
         }
     if len(post.content.strip())<100:
@@ -250,7 +256,8 @@ async def summarize_post(post_id:int,db:AsyncSession=Depends(get_db),user:UserMo
     try:
         ai_result=await generate_post_summary(title=post.title,content=post.content)
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail=f"AI summarization failed:{str(e)}")
+        logger.exception("AI summarization failed for post %s",post_id)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail="AI summarization failed.Please try again later")
     post.tldr=ai_result.tldr
     post.ai_tags=", ".join(ai_result.ai_tags)
     await db.commit()
