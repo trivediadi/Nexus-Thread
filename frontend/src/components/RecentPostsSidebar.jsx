@@ -44,6 +44,15 @@ export function recordRecentPost(post) {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
+export function removeRecentPost(postId) {
+  const existing = readRecentPosts();
+  const next = existing.filter((item) => item.id !== postId);
+  if (next.length !== existing.length) {
+    writeRecentPosts(next);
+  }
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
 export function clearRecentPosts() {
   try {
     localStorage.removeItem(RECENT_POSTS_KEY);
