@@ -1,4 +1,4 @@
-from pydantic import BaseModel,EmailStr,ConfigDict,AfterValidator,Field
+from pydantic import BaseModel,EmailStr,ConfigDict,AfterValidator,Field,field_validator
 from datetime import datetime
 import re
 from typing import Annotated
@@ -33,10 +33,20 @@ def validate_username(value: str) -> str:
 NormalizedUsername = Annotated[str, AfterValidator(validate_username)]
 
 class UserSchema(BaseModel):
-    name:str | None=None
-    username: NormalizedUsername=Field(max_length=100)
+    name:str | None=Field(default=None,max_length=100)
+    username: NormalizedUsername
     email:EmailStr
     password:StrongPassword
+
+    @field_validator("name",mode="before")
+    @classmethod
+    def normalize_name(cls,value):
+        if value is None:
+            return None
+        if isinstance(value,str):
+            cleaned=value.strip()
+            return cleaned or None
+        return value
 
 class PublicUserSchema(BaseModel):
     id:int
