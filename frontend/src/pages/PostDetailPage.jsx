@@ -22,7 +22,7 @@ import VoteButton from '../components/VoteButton';
 import CommentNode from '../components/CommentNode';
 import ActionMenu from '../components/ActionMenu';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
-import { recordRecentPost } from '../components/RecentPostsSidebar';
+import { recordRecentPost, removeRecentPost } from '../components/RecentPostsSidebar';
 
 const MAX_TITLE_LENGTH = 255;
 
@@ -419,11 +419,24 @@ function PostDetailContent() {
     }
   };
 
+  const handlePostScoreChange = (newScore) => {
+    setPostState((prev) => {
+      const basePost = prev.key === postKey ? prev.post : statePost;
+      if (!basePost) return prev;
+      return {
+        key: postKey,
+        post: { ...basePost, score: newScore },
+        error: null,
+      };
+    });
+  };
+
   const handleDeletePost = async () => {
     setIsDeletingPost(true);
     setDeletePostError(null);
     try {
       await deletePost(numericPostId);
+      removeRecentPost(numericPostId);
       setConfirmDeletePost(false);
       navigate('/', { replace: true });
     } catch (error) {
@@ -713,6 +726,7 @@ function PostDetailContent() {
             <VoteButton
               score={activePost.score}
               onVote={(dir) => votePost(activePost.id, dir)}
+              onScoreChange={handlePostScoreChange}
               onError={setActionError}
             />
 
