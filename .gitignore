@@ -37,7 +37,6 @@ backend/.venv/
 backend/uv.lock
 backend/pyproject.toml
 backend/.python-version
-backend/migrations/env.py
 # ==========================================
 # Database & Local Storage
 # ==========================================
