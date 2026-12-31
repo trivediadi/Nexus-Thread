@@ -34,7 +34,7 @@ NormalizedUsername = Annotated[str, AfterValidator(validate_username)]
 
 class UserSchema(BaseModel):
     name:str | None=None
-    username: NormalizedUsername
+    username: NormalizedUsername=Field(max_length=100)
     email:EmailStr
     password:StrongPassword
 
