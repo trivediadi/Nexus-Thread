@@ -1,16 +1,18 @@
 from __future__ import annotations
-from pydantic import BaseModel,ConfigDict
+from pydantic import BaseModel,ConfigDict,Field
 from datetime import datetime
 
 
 from app.schemas.user import PublicUserSchema
 
 class CommentCreateSchema(BaseModel):
-    content:str
+    content:str=Field(...,min_length=1)
     parent_id:int |None=None
+    model_config=ConfigDict(str_strip_whitespace=True)
 
 class CommentUpdateSchema(BaseModel):
-    content:str
+    content:str=Field(...,min_length=1)
+    model_config=ConfigDict(str_strip_whitespace=True)
 
 class CommentResponseSchema(BaseModel):
     id:int 
