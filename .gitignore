@@ -37,8 +37,7 @@ backend/.venv/
 backend/uv.lock
 backend/pyproject.toml
 backend/.python-version
-backend/migrations
-backend/alembic.ini
+backend/migrations/env.py
 # ==========================================
 # Database & Local Storage
 # ==========================================
