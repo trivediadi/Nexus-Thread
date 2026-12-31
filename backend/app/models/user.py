@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Mapped,mapped_column,relationship
-from sqlalchemy import String,Boolean,DateTime,func,INTEGER
+from sqlalchemy import String,Boolean,DateTime,func,INTEGER,Index
 from datetime import datetime
-from typing import List,TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 from app.models.password_reset_token import PasswordResetToken
 from app.core.database import Base
@@ -27,3 +27,4 @@ class UserModel(Base):
     posts:Mapped[list["PostModel"]]=relationship("PostModel",back_populates="author",cascade="all, delete-orphan")
     comments:Mapped[list["CommentModel"]]=relationship("CommentModel",back_populates="author",cascade="all, delete-orphan")
     password_reset_tokens:Mapped[list["PasswordResetToken"]]=relationship("PasswordResetToken",back_populates="user",cascade="all,delete-orphan")
+Index("ix_users_email_lower_unique",func.lower(UserModel.email),unique=True)
