@@ -103,7 +103,7 @@ function Navbar({ onToggleMobileMenu, onCreateClick }) {
 
   const handleCreate = () => {
     if (!isAuthenticated) {
-      navigate('/auth', { state: { from: location.pathname } });
+      navigate('/auth', { state: { from: `${location.pathname}${location.search}` } });
       return;
     }
     if (onCreateClick) {
