@@ -2,7 +2,7 @@ from fastapi import APIRouter,HTTPException,Depends,status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
-
+from sqlalchemy.exc import IntegrityError
 from app.models.comment import CommentModel
 from app.models.post import PostModel
 from app.models.user import UserModel
@@ -127,7 +127,7 @@ async def delete_comment(post_id:int,comment_id:int,db:AsyncSession=Depends(get_
 
 @comment_routes.post("/{comment_id}/vote",status_code=status.HTTP_200_OK)
 async def vote_comment(post_id:int,comment_id:int,body:VoteCreateSchema,db:AsyncSession=Depends(get_db),user:UserModel=Depends(deps.is_authenticate)):
-    comment_query=select(CommentModel).where(CommentModel.id==comment_id,CommentModel.post_id==post_id)
+    comment_query=select(CommentModel).where(CommentModel.id==comment_id,CommentModel.post_id==post_id).with_for_update()
     comment=(await db.execute(comment_query)).scalar_one_or_none()
     if not comment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Comment not found on this post")
@@ -140,7 +140,7 @@ async def vote_comment(post_id:int,comment_id:int,body:VoteCreateSchema,db:Async
             new_vote=CommentVoteModel(user_id=user.id,comment_id=comment_id,dir=body.dir)
             db.add(new_vote)
             comment.score+=body.dir
-            message="vote added"
+            message="Vote added"
         else:
             if found_vote.dir==body.dir:
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="You have already voted")
@@ -153,5 +153,9 @@ async def vote_comment(post_id:int,comment_id:int,body:VoteCreateSchema,db:Async
         comment.score-=found_vote.dir
         await db.delete(found_vote)
         message="Vote removed"
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="Vore conflict,please try again")
     return {"message":message,"new_score":comment.score}
