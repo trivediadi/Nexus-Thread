@@ -96,4 +96,4 @@ async def search_with_google_grounding(query:str)->tuple[str,list[str]]:
         for chunk in candidate.grounding_metadata.grounding_chunks:
             if chunk.web and chunk.web.uri:
                 urls.append(chunk.web.uri)
-    return response.text() or "",list(dict.fromkeys(urls))
+    return response.text or "",list(dict.fromkeys(urls))
